@@ -1,0 +1,79 @@
+# ARCHITECTURE
+
+## Principle: camera-agnostic
+The core pipeline knows only three inputs. Nothing else is allowed to be hard-coded.
+
+1. **FrameSource**: gives a synchronized set of 4 frames (`FrameSet`) plus a timestamp.
+   Implementations: `ImageSequenceSource` (AVM-SLAM style PNG folders), `VideoFileSource`
+   (4 video files), `LiveCameraSource` (USB cameras, later). Same interface for all.
+2. **Calibration file** (our own JSON format, `CalibrationFile`): for each camera, the lens model,
+   intrinsics, distortion, and pose in the vehicle frame. Created by our calibration tool, or
+   converted from an existing dataset file by an importer (`calibration/importers/`).
+3. **Vehicle profile** (JSON): length, width, height, wheelbase, overhangs, preferred zone sizes,
+   suggested camera mount positions. Presets for several car models plus "Custom car".
+
+If a new car or new cameras appear, only these files change. Code does not.
+
+## Data flow
+```
+FrameSource -> FrameSet (4 raw frames, timestamp)
+   |-> Detector (per RAW frame) -> detections in image -> GroundProjector -> detections on ground (meters)
+   |                                                         |
+   |                                                         +-> Zones/Alarm  (green/yellow/red, blind spot)
+   |-> Undistort + ground warp (per camera, uses Calibration)
+          -> Seam selection (fixed, or smart: uses ground detections)
+          -> Blend -> Bird's-eye image (+ car icon, zones, boxes)
+UI shows: bird's-eye, single camera full screen, alarm, parking lines, fixed-angle views, parking space.
+```
+Detection runs on raw frames so an object can raise an alarm even if it is hidden at a seam.
+
+## Coordinate conventions (ours)
+- **Vehicle frame:** origin on the ground at the centre of the car footprint (middle of length and width).
+  X to the right, Y forward, Z up. Units: meters.
+- **Bird's-eye image:** a fixed scale `pixels_per_meter` (from config); the car is drawn at the centre.
+- Importers convert from dataset conventions to ours. Conventions of a dataset are documented in
+  `docs/DATASET.md` and verified by a test (see task B2).
+
+## Folder layout
+```
+safeview-360/
+  AGENTS.md  README.md  pyproject.toml
+  docs/                         # all specs (this folder)
+  configs/                      # default settings, vehicle presets (json)
+  data/                         # ignored by git (datasets, renders)
+  scripts/                      # runnable helpers (need real data)
+  tools/blender/                # Blender scripts that generate virtual scenes
+  src/safeview360/
+    core/                       # FrameSet, CameraId, config loading, logging setup
+    io/                         # FrameSource + image_sequence, video_files, live_cameras
+    calibration/                # model.py (schema), intrinsic.py, extrinsic.py, verify.py, cli.py
+      importers/                # avm_slam.py (stitch.json -> our format)
+    vehicle/                    # profile.py, presets
+    geometry/                   # ground_projection.py (pixel <-> ground meters)
+    birdseye/                   # warp.py, seam_fixed.py, seam_smart.py, blend.py, render.py
+    detection/                  # detector.py (YOLO wrapper), zones.py, alarm.py
+    parking/                    # guide_lines.py, space_finder.py
+    views3d/                    # fixed-angle 3D views
+    evaluation/                 # metrics, comparison harness
+    ui/                         # app.py, driver_view.py, installer_wizard.py
+  tests/                        # mirrors src/
+```
+
+## Key interfaces (names are fixed so modules fit together)
+- `core.types.FrameSet`: `timestamp_ns: int`, `frames: dict[CameraId, np.ndarray]`.
+- `core.types.CameraId`: `FRONT`, `BACK`, `LEFT`, `RIGHT`.
+- `io.base.FrameSource`: `frames() -> Iterator[FrameSet]`, `camera_ids`, `frame_size`, `close()`.
+- `calibration.model.CalibrationFile`: per camera `lens_model` (`fisheye` or `pinhole`),
+  `K` (3x3), `D` (distortion), `image_size`, `T_vehicle_camera` (4x4, camera pose in vehicle frame),
+  plus `schema_version`. `load(path)`, `save(path)`, `validate()`.
+- `vehicle.profile.VehicleProfile`: `name`, `length_m`, `width_m`, `height_m`, `wheelbase_m`,
+  `front_overhang_m`, `rear_overhang_m`, `zones`, `suggested_camera_mounts`.
+- `geometry.ground_projection.GroundProjector`: `pixel_to_ground(camera, xy) -> (x_m, y_m)` and
+  `ground_to_pixel(camera, xy_m) -> (u, v)`.
+- `detection.detector.Detection`: `camera`, `label`, `confidence`, `box_xyxy`, `ground_xy_m`.
+- `detection.zones.ZoneResult`: `zone` (`GREEN`/`YELLOW`/`RED`/`BLIND`), `distance_m`.
+
+## Technology
+Python, OpenCV (fisheye calibration, projection), NumPy, Ultralytics YOLOv8 (small pretrained model),
+PyQt6 (UI), a graphics layer (PyOpenGL or similar) for fixed-angle 3D views, pytest, ruff, Blender
+(virtual scenes), Git/GitHub.
