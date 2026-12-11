@@ -22,6 +22,27 @@ something enters a danger zone. It also helps with parking.
 - Parking guide lines, fixed-angle views and empty parking space suggestion
 - Works with different cars and cameras through a calibration tool and car profiles
 
+## Quick start (development)
+Prerequisites: Python 3.10 or newer.
+
+```bash
+# Create and activate a virtual environment (example)
+python -m venv .venv
+# Windows (PowerShell): .venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+
+# Install in editable mode with dev tools
+pip install -e ".[dev]"
+
+# Run checks
+ruff check .
+pytest
+```
+
+Notes:
+- `data/` is ignored by git. See `data/README.md` and `docs/DATASET.md` for dataset setup.
+- Do not commit datasets, model weights, or secrets.
+
 ## Team
 - Muhammad Soban Abbas
 - Muhammad Huzaifa
