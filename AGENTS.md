@@ -48,5 +48,4 @@ The maintainer (Soban) knows JavaScript/Node.js well but not Python. So:
 - Write simple, readable code. Avoid clever one-liners.
 - Every file starts with a short comment: what this file is for.
 - Every function has a docstring: what it does, inputs, outputs, and WHY it exists.
-- In the PR description write "Explanation in simple words" and "What to say in the viva"
-  (3 to 5 lines each). When a Python idea may be new, compare it with JavaScript/Node.js.
+- PR description: only what was done, in a few short bullet points. Nothing else, no long text.
