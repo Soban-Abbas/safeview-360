@@ -43,8 +43,7 @@
 
 ## Pull requests
 - Use the PR template. Keep PRs small (one task). Title: `[<task-id>] <short title>`.
-- The PR description includes "Explanation in simple words" and "What to say in the viva".
-
+- The PR description has one section only: what was done (a few short bullets).
 ## Data and secrets
 - Never commit datasets, videos, renders, model weights, keys or passwords.
 - Dataset license: academic use only. Cite it in the report.

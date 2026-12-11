@@ -28,4 +28,4 @@ Anyone can take any module. Before starting, write your name and the date in tha
 The maintainer may set a default owner here. Changing an owner is done in a small PR to this file.
 
 ## Everyone must be able to explain the whole system in the viva
-Each PR description includes "What to say in the viva". Read the PRs of the other modules.
+Read the PRs of the other modules so you can explain the whole system in the viva.
