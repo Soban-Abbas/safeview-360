@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+# Data and big files (never commit)
+data/*
+!data/README.md
+*.pt
+*.onnx
+*.mp4
+*.avi
+*.rar
+*.zip
+renders/
+*.blend1
+# Secrets
+.env
+*.key
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
