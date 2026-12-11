@@ -12,6 +12,9 @@ You have no memory between sessions. The files in this repo ARE the memory. Read
    "Who are you (Soban / Huzaifa / Abdullah) and which module are you working on today?"
 2. Read, in this order: `docs/RULES.md`, `docs/PROPOSAL-SUMMARY.md`, `docs/DECISIONS.md`,
    `docs/ARCHITECTURE.md`, `docs/TEAM.md`, the module spec in `docs/modules/`, then `docs/PLAN.md`.
+2b. Run `git fetch --all` and `gh pr list`. Tell the user which PRs are open, who made them, and which are waiting for review. Do not pick a task that is already IN PROGRESS or has an open PR.
+2c. If the task you want depends on an open, unmerged PR, stop. Tell the user: "Please review and merge PR #N first, then I will continue." Do not build on an unmerged branch.
+2d. At the end of every session, push your branch. If the task is not finished, open a Draft PR and write in the PR what is done and what is left.
 3. In the module spec, open **"Status and next task"**. Pick the first task that is `TODO`
    and whose dependencies are `DONE`. Say in one sentence which task you picked, then start
    (unless the user redirects you).
