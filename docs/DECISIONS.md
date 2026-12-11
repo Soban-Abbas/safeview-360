@@ -1,0 +1,20 @@
+# DECISIONS LOG
+
+One line per decision, newest at the bottom. Format: `date | decision | reason | who`.
+Rule: if a decision changes, add a NEW line (do not delete the old one) in the same pull request.
+Agents: when the team decides something that changes the plan, add it here.
+
+| Date | Decision | Reason | Who |
+|---|---|---|---|
+| 2026-11-26 | Proposal submitted and signed by the supervisor | FYP requirement | team |
+| 2026-12-02 | Do not buy cameras or any hardware | No budget | Soban |
+| 2026-12 | Use recorded 4-camera data as the input stream instead of live cameras | Supervisor agreed any video can be used (verbal, get it in writing) | Soban |
+| 2026-12 | Real data: AVM-SLAM `data1`; virtual data: Blender scenes | Dataset has no people, parking lines or objects on seams; Blender gives ground truth | Soban |
+| 2026-12 | System must be camera-agnostic: frame sources, our own calibration file, vehicle profiles | Must work for any car and cameras, not only this dataset | Soban |
+| 2026-12 | Build our own calibration tool (checkerboard and ground markers); test it on Blender renders; do not claim real-camera calibration | Honest claims; cannot record real data | Soban |
+| 2026-12 | Car profiles: 5 to 10 presets plus "Custom car"; calibration refines camera positions | A full all-cars database is not needed | Soban |
+| 2026-12 | Detection: pretrained YOLOv8 small, no training first | Enough for people and vehicles; fine-tune only if poor | Soban |
+| 2026-12 | Work split by MODULE (A, B, C, D, E, G), owner written in the module file | Any member can take a module | Soban |
+| 2026-12 | Code is written by AI agents (OpenCode); the maintainer reviews every PR with Claude | Team plan | Soban |
+| 2026-12-11 | New public repo `safeview-360`; `main` protected; one branch and PR per task; merge commits; only the maintainer approves (CODEOWNERS) | Full commit and review history for the presentation | Soban |
+| 2026-12-11 | Dev mode for the 4 GB laptop; heavy runs and the final demo on the 16 GB laptop | Hardware limits | Soban |
