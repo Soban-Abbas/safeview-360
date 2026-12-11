@@ -4,12 +4,14 @@ Project: **SafeView-360**, a final-year project (FYP). A laptop application that
 360° bird's-eye view from 4 car cameras, detects people/vehicles near the car, raises an alarm,
 and helps with parking. The system must work for ANY car and ANY 4 cameras (see docs/ARCHITECTURE.md).
 
+You have no memory between sessions. The files in this repo ARE the memory. Read them.
+
 ## Start-of-session protocol (do this every session)
 
 1. If the user has not said who they are, ask ONE question:
    "Who are you (Soban / Huzaifa / Abdullah) and which module are you working on today?"
-2. Read, in this order: `docs/RULES.md`, `docs/ARCHITECTURE.md`, `docs/TEAM.md`,
-   the module spec in `docs/modules/`, then `docs/PLAN.md`.
+2. Read, in this order: `docs/RULES.md`, `docs/PROPOSAL-SUMMARY.md`, `docs/DECISIONS.md`,
+   `docs/ARCHITECTURE.md`, `docs/TEAM.md`, the module spec in `docs/modules/`, then `docs/PLAN.md`.
 3. In the module spec, open **"Status and next task"**. Pick the first task that is `TODO`
    and whose dependencies are `DONE`. Say in one sentence which task you picked, then start
    (unless the user redirects you).
@@ -19,8 +21,10 @@ and helps with parking. The system must work for ANY car and ANY 4 cameras (see 
 6. Run tests and the linter before every push.
 7. In the SAME pull request, update the module's "Status and next task" section
    (mark the task DONE or IN PROGRESS, write the next task and any notes/blockers).
-8. Push the branch and open a pull request with the template. Never merge your own PR.
-9. If review comments arrive, fix them with NEW commits on the same branch (no force push).
+8. If the team made a decision that changes the plan, add a line to `docs/DECISIONS.md` in the same PR.
+9. Push the branch and open a pull request with the template. Never merge your own PR.
+10. If review comments arrive, read them on the PR (`gh pr view <number> --comments` if the GitHub CLI
+    is installed) and fix them with NEW commits on the same branch (no force push).
 
 ## Hard rules
 
@@ -32,6 +36,8 @@ and helps with parking. The system must work for ANY car and ANY 4 cameras (see 
 - Do not invent numbers about the dataset or the proposal. If something is marked "VERIFY" in the
   docs, verify it with code or ask the user.
 - Do not add a feature that is not in `docs/PLAN.md` without asking the user.
+- Do not make claims the proposal does not allow (no night/fog guarantee, no centimetre accuracy,
+  no real-camera calibration unless it was really tested).
 
 ## The owner of the repo is new to Python
 
