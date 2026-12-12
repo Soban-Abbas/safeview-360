@@ -35,7 +35,7 @@ Modules A, B and D1 to D3 can start in parallel after P0.
 ## Phase 0 tasks (done by whoever starts first; tell the maintainer)
 - **P0-1** Scaffold: `pyproject.toml` (Python >= 3.10, src layout, extras `dev` with pytest and ruff),
   empty packages with `__init__.py` as in ARCHITECTURE, `tests/` skeleton, a GitHub Actions workflow
-  running `ruff check .` and `pytest`, update README quick start. Status: TODO
+  running `ruff check .` and `pytest`, update README quick start. Status: DONE (merged in PR #3)
 - **P0-2** `core/`: `CameraId`, `FrameSet`, config loader (YAML or JSON), logging setup, with tests. Status: TODO
 
 ## Evaluation (from proposal Appendix A)
