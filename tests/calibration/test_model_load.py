@@ -108,3 +108,53 @@ def test_load_schema_version_not_whole_number(tmp_path: Path, bad_version: Any):
     data["schema_version"] = bad_version
     with pytest.raises(CalibrationError, match="schema_version must be a whole number"):
         CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_load_unknown_top_level_key(tmp_path: Path):
+    """A misspelled top-level key is rejected instead of silently ignored."""
+    data = fake_file_data()
+    data["camera"] = {}
+    with pytest.raises(
+        CalibrationError, match=r"Unknown key\(s\) in calibration file: \['camera'\]"
+    ):
+        CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_load_unknown_camera_key(tmp_path: Path):
+    """A misspelled key inside a camera entry is rejected."""
+    data = fake_file_data()
+    data["cameras"]["back"]["distortion"] = [0.0, 0.0, 0.0, 0.0]
+    with pytest.raises(CalibrationError, match=r"back.*unknown key\(s\) \['distortion'\]"):
+        CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_load_description_not_text(tmp_path: Path):
+    """description must be text."""
+    data = fake_file_data()
+    data["description"] = 5
+    with pytest.raises(CalibrationError, match='"description" must be text'):
+        CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_load_cameras_not_an_object(tmp_path: Path):
+    """cameras must be a JSON object, not a list."""
+    data = fake_file_data()
+    data["cameras"] = [fake_camera_entry()]
+    with pytest.raises(CalibrationError, match='"cameras" must be an object'):
+        CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_load_camera_entry_not_an_object(tmp_path: Path):
+    """One camera entry must be a JSON object, not a list."""
+    data = fake_file_data()
+    data["cameras"]["right"] = [1, 2, 3]
+    with pytest.raises(CalibrationError, match='"right": entry must be a JSON object'):
+        CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_load_image_size_float(tmp_path: Path):
+    """image_size 1280.0 in the file is rejected: sizes are whole pixels."""
+    data = fake_file_data()
+    data["cameras"]["front"]["image_size"] = [1280.0, 960]
+    with pytest.raises(CalibrationError, match="positive whole numbers"):
+        CalibrationFile.load(write_json(tmp_path, data))
