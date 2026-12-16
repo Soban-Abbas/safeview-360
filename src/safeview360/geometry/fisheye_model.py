@@ -23,6 +23,12 @@ ANGLE_TABLE_STEP_RAD = 1e-3
 # roughly doubles the number of correct digits, so a few are plenty.
 NEWTON_STEPS = 5
 
+# The lens formula counts as usable only while theta_d grows at least this fast with theta.
+# Why: where the growth (slope) reaches 0 the formula folds back. Just before that point one
+# pixel covers a large range of angles, so answers there are not trustworthy, and the inverse
+# cannot be computed reliably. 0.1 costs less than 1 degree of view on the AVM-SLAM lens.
+MIN_LENS_SLOPE = 0.1
+
 
 def distorted_angle(theta: np.ndarray, D: np.ndarray) -> np.ndarray:
     """theta_d = theta (1 + k1 t^2 + k2 t^4 + k3 t^6 + k4 t^8): the fisheye distortion formula."""
@@ -40,15 +46,16 @@ def max_valid_angle(D: np.ndarray) -> float:
     """Largest ray angle (radians, at most pi) where the lens formula is still usable.
 
     Input: D = fisheye coefficients (k1, k2, k3, k4).
-    Output: the first angle where theta_d stops growing, or pi if it always grows.
+    Output: the first angle where theta_d grows slower than MIN_LENS_SLOPE, or pi.
 
-    Why: past that angle two different rays would land on the same pixel radius, so the
-    formula no longer describes a real lens. Rays beyond it are treated as "not seen".
+    Why: past the angle where theta_d stops growing, two different rays would land on the
+    same pixel radius, so the formula no longer describes a real lens. Rays beyond the limit
+    are treated as "not seen".
     """
     D = np.asarray(D, dtype=np.float64).reshape(-1)
     angles = np.arange(0.0, np.pi, ANGLE_TABLE_STEP_RAD)
     slope = _distorted_angle_slope(angles, D)
-    not_growing = np.flatnonzero(slope <= 0)
+    not_growing = np.flatnonzero(slope < MIN_LENS_SLOPE)
     if len(not_growing) == 0:
         return float(np.pi)
     return float(angles[not_growing[0]])
@@ -95,7 +102,8 @@ def unproject_fisheye(pixels: np.ndarray, K: np.ndarray, D: np.ndarray) -> np.nd
     theta_d = np.hypot(xd, yd)
 
     limit = max_valid_angle(D)
-    table_theta = np.arange(0.0, limit, ANGLE_TABLE_STEP_RAD)
+    # The table ends exactly at the limit, so every ray project_fisheye accepts can come back.
+    table_theta = np.append(np.arange(0.0, limit, ANGLE_TABLE_STEP_RAD), limit)
     table_theta_d = distorted_angle(table_theta, D)
     inside = theta_d < table_theta_d[-1]
     theta = np.interp(np.where(inside, theta_d, 0.0), table_theta_d, table_theta)

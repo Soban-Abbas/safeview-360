@@ -34,8 +34,8 @@ def test_ray_on_the_axis_hits_the_image_centre():
 
 
 def test_max_valid_angle_of_real_looking_lens():
-    """This lens formula stops growing at about 117 degrees (the AVM-SLAM lens value)."""
-    assert np.degrees(max_valid_angle(D)) == pytest.approx(117.0, abs=1.0)
+    """This lens formula is usable up to about 116 degrees (it folds back at about 117)."""
+    assert np.degrees(max_valid_angle(D)) == pytest.approx(116.0, abs=1.0)
 
 
 def test_max_valid_angle_is_pi_without_distortion():
