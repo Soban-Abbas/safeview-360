@@ -59,6 +59,18 @@ def test_round_trip_ray_pixel_ray_also_past_90_degrees():
     np.testing.assert_allclose(back, expected, atol=1e-9)
 
 
+def test_ray_past_90_degrees_without_distortion_checked_by_hand():
+    """With D = 0, theta_d = theta: a ray 100 degrees off-axis (to the right) lands at
+    radius fx * 1.7453 px (100 degrees in radians) right of the centre.
+
+    u = 79.5 + 41 * 1.745329 = 151.0585, v = 59.5. Independent of the inverse formula.
+    """
+    angle = np.radians(100.0)
+    pixel = project_fisheye([np.sin(angle), 0.0, np.cos(angle)], K, np.zeros(4))
+    np.testing.assert_allclose(pixel, [[79.5 + 41.0 * angle, 59.5]], atol=1e-9)
+    assert pixel[0, 0] == pytest.approx(151.0585, abs=1e-3)
+
+
 def test_ray_beyond_the_lens_limit_is_nan():
     """A ray straight backwards (180 degrees) or at 130 degrees cannot be seen: NaN pixel."""
     angle = np.radians(130.0)
