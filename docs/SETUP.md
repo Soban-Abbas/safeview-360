@@ -26,14 +26,6 @@ pytest
 ## 4. Put the dataset in place
 
 `data/` is ignored by git. Download the AVM-SLAM dataset from the link in `docs/DATASET.md`
-and put it in `data/avm_slam/` like this (see `data/README.md`):
-
-```
-data/avm_slam/data1/Camera0/Data/Image/*.png   (and Camera1, Camera2, Camera3, BEV, IMU, Wheel)
-data/avm_slam/stitch.json
-data/avm_slam/param.yaml
-```
-
-Blender renders go to `data/sim/<scene-name>/`.
+and put it in `data/avm_slam/`. The folder layout is in `data/README.md`.
 
 Do not commit datasets, model weights, or secrets.
