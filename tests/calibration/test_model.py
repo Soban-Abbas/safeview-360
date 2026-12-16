@@ -88,9 +88,9 @@ def test_k_non_positive_focal_length_is_an_error():
 
 
 def test_k_not_invertible_is_an_error():
-    """A K with an all-zero last row has determinant 0 and is rejected."""
+    """A K whose first two rows have the same first two numbers has determinant 0."""
     calib = make_calibration()
-    calib.cameras[CameraId.FRONT].K[2] = [0.0, 0.0, 0.0]
+    calib.cameras[CameraId.FRONT].K[:2, :2] = [[330.0, 330.0], [330.0, 330.0]]
     with pytest.raises(CalibrationError, match="K is not invertible"):
         calib.validate()
 
@@ -193,3 +193,11 @@ def test_pose_rotation_rounded_to_4_decimals_passes():
     T = calib.cameras[CameraId.FRONT].T_vehicle_camera
     T[:3, :3] = np.round(T[:3, :3], 4)
     calib.validate()
+
+
+def test_k_wrong_last_row_is_an_error():
+    """The last row of K must be exactly 0 0 1."""
+    calib = make_calibration()
+    calib.cameras[CameraId.FRONT].K[2] = [0.0, 0.0, 2.0]
+    with pytest.raises(CalibrationError, match=r"last row of K must be \[0, 0, 1\]"):
+        calib.validate()

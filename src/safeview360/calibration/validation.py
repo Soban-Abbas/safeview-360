@@ -71,7 +71,7 @@ def check_image_size(name: str, cam: CameraCalibration) -> None:
 
 
 def check_intrinsics(name: str, cam: CameraCalibration) -> None:
-    """Check K: shape 3x3, finite numbers, positive focal lengths, invertible.
+    """Check K: shape 3x3, finite numbers, positive focal lengths, last row 0 0 1, invertible.
 
     Why: projection divides by fx and fy and uses the inverse of K. A bad K would give
     NaN or nonsense later, far away from the real mistake.
@@ -87,6 +87,11 @@ def check_intrinsics(name: str, cam: CameraCalibration) -> None:
     if fx <= 0 or fy <= 0:
         raise CalibrationError(
             f'Camera "{name}": focal lengths in K must be positive, got fx={fx}, fy={fy}'
+        )
+    # Exact compare: OpenCV and hand-written files always store exactly 0, 0, 1 here.
+    if not np.array_equal(K[2], [0.0, 0.0, 1.0]):
+        raise CalibrationError(
+            f'Camera "{name}": last row of K must be [0, 0, 1], got {K[2].tolist()}'
         )
     if abs(np.linalg.det(K)) < MIN_ABS_DET_K:
         raise CalibrationError(f'Camera "{name}": K is not invertible (determinant is 0)')
