@@ -6,10 +6,12 @@ with tiny fake images. Which camera goes in which cell is a parameter (no fixed 
 
 from __future__ import annotations
 
-from typing import Optional, Tuple
+from typing import Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
+
+from safeview360.core.types import CameraId, FrameSet
 
 # Text drawing settings (OpenCV Hershey font). Sizes are in pixels unless noted.
 FONT = cv2.FONT_HERSHEY_SIMPLEX
@@ -22,6 +24,16 @@ LINE_HEIGHT = 20  # height of one text line in the info bar
 TEXT_COLOR = (255, 255, 255)  # BGR white
 OUTLINE_COLOR = (0, 0, 0)  # BGR black
 EMPTY_TILE_COLOR = (40, 40, 40)  # BGR dark grey, shown when a camera has no image
+INFO_BAR_COLOR = (0, 0, 0)  # BGR black background of the info bar above the grid
+
+# Tile size (width, height) in pixels used only when no camera has an image.
+EMPTY_GRID_TILE_SIZE = (320, 180)
+
+# Default cells: top row FRONT | BACK, bottom row LEFT | RIGHT.
+DEFAULT_GRID_LAYOUT: Tuple[Tuple[CameraId, CameraId], ...] = (
+    (CameraId.FRONT, CameraId.BACK),
+    (CameraId.LEFT, CameraId.RIGHT),
+)
 
 
 def scaled_size(image: np.ndarray, scale: float) -> Tuple[int, int]:
@@ -71,3 +83,73 @@ def make_tile(image: Optional[np.ndarray], label: str, tile_size: Tuple[int, int
         tile = cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
     draw_text(tile, label, TEXT_MARGIN, TEXT_MARGIN + LINE_HEIGHT // 2 + 4)
     return tile
+
+
+def tile_size_for(
+    frame_set: FrameSet, cameras: Sequence[CameraId], scale: float
+) -> Tuple[int, int]:
+    """Return the (width, height) every cell gets: the first available camera image, scaled.
+
+    Why one size for all: np.vstack/np.hstack need equal sizes. If no camera has an image,
+    a small fixed tile is used so the viewer can still show "no image".
+    """
+    for camera in cameras:
+        image = frame_set.frames.get(camera)
+        if image is not None:
+            return scaled_size(image, scale)
+    return (EMPTY_GRID_TILE_SIZE[0], EMPTY_GRID_TILE_SIZE[1])
+
+
+def make_info_bar(lines: Sequence[str], width: int) -> np.ndarray:
+    """Make a black bar of `width` pixels with one text line per entry of `lines`.
+
+    Why a separate bar (not text on the images): it never hides any part of a camera image.
+    """
+    height = LINE_HEIGHT * len(lines) + TEXT_MARGIN
+    bar = np.full((height, width, 3), INFO_BAR_COLOR, dtype=np.uint8)
+    for i, line in enumerate(lines):
+        draw_text(bar, line, TEXT_MARGIN, LINE_HEIGHT * (i + 1))
+    return bar
+
+
+def build_camera_grid(
+    frame_set: FrameSet,
+    scale: float,
+    info_lines: Sequence[str] = (),
+    layout: Sequence[Sequence[CameraId]] = DEFAULT_GRID_LAYOUT,
+) -> np.ndarray:
+    """Turn one FrameSet into one image: a grid of labelled camera tiles, info bar on top.
+
+    Inputs:
+    - frame_set: the camera images of one moment.
+    - scale: resize factor for every image (0.25 = a quarter of the width and height).
+    - info_lines: text lines for the bar above the grid (for example frame number and time).
+      Empty = no bar.
+    - layout: rows of cameras; DEFAULT_GRID_LAYOUT is the 2x2 grid. All rows must have the
+      same length. A camera that is not in the FrameSet gets a grey "no image" tile.
+
+    Output:
+    - one BGR uint8 image. The FrameSet images are not changed.
+
+    Why: the viewer script only has to show this image; all drawing logic lives here,
+    where it can be tested without opening a window.
+    """
+    row_lengths = {len(row) for row in layout}
+    if len(layout) == 0 or len(row_lengths) != 1 or 0 in row_lengths:
+        raise ValueError("layout must have at least one row, and all rows the same length (> 0)")
+
+    all_cameras = [camera for row in layout for camera in row]
+    tile_size = tile_size_for(frame_set, all_cameras, scale)
+
+    rows = []
+    for row in layout:
+        tiles = [
+            make_tile(frame_set.frames.get(camera), camera.value.upper(), tile_size)
+            for camera in row
+        ]
+        rows.append(np.hstack(tiles))
+    grid = np.vstack(rows)
+
+    if info_lines:
+        grid = np.vstack([make_info_bar(info_lines, grid.shape[1]), grid])
+    return grid

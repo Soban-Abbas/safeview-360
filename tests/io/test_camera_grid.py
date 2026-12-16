@@ -3,7 +3,15 @@
 import numpy as np
 import pytest
 
-from safeview360.io.camera_grid import EMPTY_TILE_COLOR, make_tile, scaled_size
+from safeview360.core.types import CameraId, FrameSet
+from safeview360.io.camera_grid import (
+    EMPTY_TILE_COLOR,
+    LINE_HEIGHT,
+    TEXT_MARGIN,
+    build_camera_grid,
+    make_tile,
+    scaled_size,
+)
 
 
 def test_scaled_size_rounds_and_never_gives_zero():
@@ -35,3 +43,60 @@ def test_make_tile_without_image_is_an_empty_grey_tile():
     tile = make_tile(None, "BACK", (60, 40))
     assert tile.shape == (40, 60, 3)
     assert tuple(tile[-1, -1]) == EMPTY_TILE_COLOR
+
+
+def _frame_set(values: dict, height: int = 120, width: int = 200) -> FrameSet:
+    """FrameSet where each camera image is filled with one value (lets tests find each tile)."""
+    frames = {
+        camera: np.full((height, width, 3), value, dtype=np.uint8)
+        for camera, value in values.items()
+    }
+    return FrameSet(timestamp_ns=0, frames=frames)
+
+
+ALL_FOUR = {CameraId.FRONT: 10, CameraId.BACK: 20, CameraId.LEFT: 30, CameraId.RIGHT: 40}
+
+
+def test_grid_puts_each_camera_in_its_cell():
+    """Default 2x2 layout: FRONT top-left, BACK top-right, LEFT bottom-left, RIGHT bottom-right."""
+    grid = build_camera_grid(_frame_set(ALL_FOUR), scale=0.5)
+    assert grid.shape == (120, 200, 3)  # 2 x (60 high), 2 x (100 wide)
+    # Bottom-right pixel of each tile (labels are drawn top-left, so this pixel is untouched).
+    assert grid[59, 99, 0] == 10
+    assert grid[59, 199, 0] == 20
+    assert grid[119, 99, 0] == 30
+    assert grid[119, 199, 0] == 40
+
+
+def test_grid_adds_an_info_bar_on_top():
+    """Two info lines make the image taller; the grid itself is below the bar."""
+    grid = build_camera_grid(_frame_set(ALL_FOUR), scale=0.5, info_lines=["frame 1", "t = 0 s"])
+    bar_height = 2 * LINE_HEIGHT + TEXT_MARGIN
+    assert grid.shape == (bar_height + 120, 200, 3)
+    assert grid[bar_height + 59, 99, 0] == 10
+
+
+def test_grid_with_a_missing_camera_uses_a_grey_tile():
+    """A camera missing from the FrameSet gets an empty tile; the others are still shown."""
+    values = dict(ALL_FOUR)
+    del values[CameraId.RIGHT]
+    grid = build_camera_grid(_frame_set(values), scale=0.5)
+    assert grid.shape == (120, 200, 3)
+    assert tuple(grid[119, 199]) == EMPTY_TILE_COLOR
+
+
+def test_grid_resizes_cameras_with_a_different_size():
+    """All tiles get the size of the first camera, even when another camera is bigger."""
+    frame_set = _frame_set(ALL_FOUR)
+    frame_set.frames[CameraId.RIGHT] = np.full((240, 400, 3), 40, dtype=np.uint8)
+    grid = build_camera_grid(frame_set, scale=0.5)
+    assert grid.shape == (120, 200, 3)
+
+
+def test_grid_follows_a_custom_layout_and_rejects_a_bad_one():
+    """Any layout works (here 1 row of 2); rows of different length are an error."""
+    grid = build_camera_grid(_frame_set(ALL_FOUR), 0.5, layout=[[CameraId.LEFT, CameraId.FRONT]])
+    assert grid.shape == (60, 200, 3)
+    assert grid[59, 99, 0] == 30
+    with pytest.raises(ValueError):
+        build_camera_grid(_frame_set(ALL_FOUR), 0.5, layout=[[CameraId.LEFT], []])
