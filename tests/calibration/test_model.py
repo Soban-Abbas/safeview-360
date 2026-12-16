@@ -93,3 +93,30 @@ def test_k_not_invertible_is_an_error():
     calib.cameras[CameraId.FRONT].K[2] = [0.0, 0.0, 0.0]
     with pytest.raises(CalibrationError, match="K is not invertible"):
         calib.validate()
+
+
+def test_unknown_lens_model_is_an_error():
+    """Only "fisheye" and "pinhole" are allowed."""
+    calib = make_calibration()
+    calib.cameras[CameraId.BACK].lens_model = "omni"
+    with pytest.raises(CalibrationError, match='back.*unknown lens_model "omni"'):
+        calib.validate()
+
+
+def test_fisheye_wrong_distortion_length_is_an_error():
+    """A fisheye camera needs exactly 4 distortion values; 5 is rejected."""
+    calib = make_calibration()
+    calib.cameras[CameraId.BACK].D = np.zeros(5)
+    with pytest.raises(CalibrationError, match="fisheye.*length 4, got length 5"):
+        calib.validate()
+
+
+def test_pinhole_wrong_distortion_length_is_an_error():
+    """A pinhole camera accepts 4, 5, 8, 12 or 14 values; 3 is rejected, 5 is fine."""
+    calib = make_calibration()
+    calib.cameras[CameraId.BACK].lens_model = "pinhole"
+    calib.cameras[CameraId.BACK].D = np.zeros(5)
+    calib.validate()
+    calib.cameras[CameraId.BACK].D = np.zeros(3)
+    with pytest.raises(CalibrationError, match="pinhole.*got length 3"):
+        calib.validate()
