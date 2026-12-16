@@ -5,7 +5,6 @@ down), made in a temporary folder. No real dataset is needed.
 """
 
 import importlib.util
-import json
 import sys
 from pathlib import Path
 
@@ -17,7 +16,8 @@ from safeview360.birdseye.canvas import BirdseyeCanvas
 from safeview360.birdseye.warp import build_ground_warp_maps
 from safeview360.core.types import CameraId
 
-from fake_calibration import SMALL_SIZE, four_cameras
+from fake_calibration import four_cameras
+from fake_dataset import make_fake_dataset
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
 SCRIPT_PATH = SCRIPTS_DIR / "show_birdseye_warp.py"
@@ -35,28 +35,6 @@ def script(monkeypatch):
     spec.loader.exec_module(module)
     yield module
     sys.modules.pop("show_ground_points", None)
-
-
-def _make_fake_dataset(root: Path) -> tuple:
-    """Write a 1-frame, 4-camera image folder, its config, a calibration and a canvas config.
-
-    Returns (dataset_root, sequence_config_path, calibration_path, canvas_path).
-    """
-    data = root / "data"
-    folders = {"CamA": "front", "CamB": "back", "CamC": "left", "CamD": "right"}
-    for folder in folders:
-        image_dir = data / folder / "img"
-        image_dir.mkdir(parents=True)
-        image = np.full((SMALL_SIZE[1], SMALL_SIZE[0], 3), 128, dtype=np.uint8)
-        cv2.imwrite(str(image_dir / "1000.png"), image)
-    config_path = root / "sequence.json"
-    config = {"camera_folders": folders, "image_subfolder": "img", "image_extensions": [".png"]}
-    config_path.write_text(json.dumps(config), encoding="utf-8")
-    calibration_path = root / "calibration.json"
-    four_cameras("fisheye").save(calibration_path)
-    canvas_path = root / "canvas.json"
-    canvas_path.write_text(json.dumps(CANVAS_CONFIG), encoding="utf-8")
-    return data, config_path, calibration_path, canvas_path
 
 
 def test_average_of_cameras_mixes_only_seen_pixels(script):
@@ -94,7 +72,7 @@ def test_main_refuses_output_inside_repo(script):
 
 def test_main_saves_warps_average_and_reference(script, tmp_path):
     """On a tiny fake dataset: one canvas image per camera, overview, average, comparison."""
-    data, config_path, calibration_path, canvas_path = _make_fake_dataset(tmp_path)
+    data, config_path, calibration_path, canvas_path = make_fake_dataset(tmp_path, CANVAS_CONFIG)
     reference = tmp_path / "reference.png"
     cv2.imwrite(str(reference), np.zeros((50, 40, 3), dtype=np.uint8))
     out = tmp_path / "out"
