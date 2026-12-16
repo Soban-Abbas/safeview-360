@@ -2,7 +2,7 @@
 
 **Purpose:** the desktop application that the installer and the driver use.
 **Code:** `src/safeview360/ui/`, `parking/`, `views3d/`.
-**Depends on:** P0-2. E2 needs C2 and D3. E5 needs B8 and F1a. E6 needs B4 and F1a.
+**Depends on:** P0-2. E2 needs C2 and D3. E5 needs B8, F1a and F1c (presets, custom car). E6 needs B4 and F1a.
 
 ## Screens
 - **Installer wizard:** choose a car preset or "Custom car" (length, width), confirm camera mount positions,

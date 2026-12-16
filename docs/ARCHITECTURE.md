@@ -9,8 +9,9 @@ The core pipeline knows only three inputs. Nothing else is allowed to be hard-co
 2. **Calibration file** (our own JSON format, `CalibrationFile`): for each camera, the lens model,
    intrinsics, distortion, and pose in the vehicle frame. Created by our calibration tool, or
    converted from an existing dataset file by an importer (`calibration/importers/`).
-3. **Vehicle profile** (JSON): length, width, height, wheelbase, overhangs, preferred zone sizes,
-   suggested camera mount positions. Presets for several car models plus "Custom car".
+3. **Vehicle profile** (JSON, `VehicleProfile`): length, width, height, wheelbase, overhangs
+   (F1a); later preferred zone sizes (D3) and suggested camera mount positions (F1b).
+   Presets for several car models plus "Custom car" (F1c).
 
 If a new car or new cameras appear, only these files change. Code does not.
 
@@ -70,8 +71,10 @@ safeview-360/
   `K` (3x3), `D` (distortion), `image_size`, `T_vehicle_camera` (4x4, camera pose in vehicle frame),
   plus `schema_version` and an optional `description` (text). `load(path)`, `save(path)`,
   `validate()`.
-- `vehicle.profile.VehicleProfile`: `name`, `length_m`, `width_m`, `height_m`, `wheelbase_m`,
-  `front_overhang_m`, `rear_overhang_m`, `zones`, `suggested_camera_mounts`.
+- `vehicle.profile.VehicleProfile`: `name`, `length_m`, `width_m`, `height_m` (optional), `wheelbase_m`,
+  `front_overhang_m`, `rear_overhang_m`, `track_width_m` (optional), `description`, `schema_version`;
+  `load(path)`, `save(path)`, `validate()`, `footprint_corners_m()`. Format in
+  `docs/modules/B-calibration.md`. Later tasks add `zones` (D3) and `suggested_camera_mounts` (F1b).
 - `geometry.ground_projection.GroundProjector`: `pixel_to_ground(camera, xy) -> (x_m, y_m)` and
   `ground_to_pixel(camera, xy_m) -> (u, v)`.
 - `detection.detector.Detection`: `camera`, `label`, `confidence`, `box_xyxy`, `ground_xy_m`.

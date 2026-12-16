@@ -66,6 +66,8 @@ the overlap so a tall object falls fully on one side.
   under the car is neither hidden nor drawn (it shows the car body, and a black hole where no
   camera sees; C3 draws the car icon). The seams do not look at the picture. The car corners
   are in the seam config, not yet taken from `VehicleProfile` (C3).
-- Next task: C3 (car icon from `VehicleProfile`, scale bar, pixel/meter helpers). It needs
-  `VehicleProfile` (task F1a in docs/modules/B-calibration.md, still TODO): do F1a first.
+- Next task: C3 (car icon from `VehicleProfile`, scale bar, pixel/meter helpers). F1a is DONE:
+  use `VehicleProfile.load("configs/vehicles/avm_slam_data1.json")` and `footprint_corners_m()`
+  for the car rectangle. Taking the seam corners from the profile is a later task (keep
+  `configs/seam_fixed.json` as it is in C3 unless the task says otherwise).
 - Notes / blockers: none

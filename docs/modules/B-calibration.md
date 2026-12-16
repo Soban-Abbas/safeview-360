@@ -25,8 +25,9 @@ It produces a `CalibrationFile`; everything else only reads that file.
 | B7 | Verification report: reprojection error, overlap check between neighbours, pass/fail with advice | Report returned as data (the UI shows it) | TODO |
 | B8 | Library API for a guided flow (steps and state, no UI code) + command-line tool `python -m safeview360.calibration.cli` | Used by the installer wizard (module E) | TODO |
 | B9 | Test the whole tool on Blender renders (module G) and compare with the known true camera poses; save error numbers for the report | Table of errors in `docs/results/` | TODO |
-| F1a | `VehicleProfile` schema, loader, `configs/vehicles/` with 5 to 10 presets (public official dimensions only; write the source in a comment) and a "custom" builder | Tests; values in meters | TODO |
+| F1a | `VehicleProfile` schema, loader, validator, saver; one example profile for the `data1` car in `configs/vehicles/` | Tests; values in meters | DONE |
 | F1b | Suggested camera mount positions per profile used as the initial guess for extrinsic calibration | Calibration converges from the guess in the Blender test | TODO |
+| F1c | `configs/vehicles/` with 5 to 10 presets (public official dimensions only; write the source in the profile `description`) and a "custom car" builder | Tests; every preset loads; values in meters | TODO |
 
 ## Calibration file format (B1)
 Code: `calibration/model.py` (`CalibrationFile`). Example with fake values: `configs/calibration_example.json`.
@@ -60,6 +61,37 @@ T_vehicle_camera = [[1,  0, 0, 0.0],      R = first 3x3, t = last column = (0, 2
 - A point 1 m in front of the lens, `p_cam = (0, 0, 1)`:
   `p_vehicle = R @ p_cam + t = (0, 1, 0) + (0, 2.3, 0.6) = (0, 3.3, 0.6)`.
 
+## Vehicle profile format (F1a)
+Code: `vehicle/profile.py` (`VehicleProfile`), checks in `vehicle/validation.py`.
+Example: `configs/vehicles/avm_slam_data1.json`. A JSON file; `load()` and `save()` both run `validate()`.
+All lengths in meters. Unknown keys, a missing required key or an unsupported `schema_version` give a clear error.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `schema_version` | whole number | File format version. Supported: `1` |
+| `name` | text | Shown to the user (non-empty) |
+| `description` | text (optional) | Free note, e.g. where the numbers came from |
+| `length_m` | number | Bumper to bumper |
+| `width_m` | number | Body side to body side, without mirrors |
+| `height_m` | number or `null` (optional) | Unknown = `null` or left out; never invented |
+| `wheelbase_m` | number | Front axle centre to rear axle centre |
+| `front_overhang_m` | number | Front bumper to front axle centre |
+| `rear_overhang_m` | number | Rear axle centre to rear bumper |
+| `track_width_m` | number or `null` (optional) | Left wheel centre to right wheel centre; not larger than `width_m` |
+
+Rules: every number is positive and finite (`true`/`false` are refused, although Python treats `true` as 1);
+`front_overhang_m + wheelbase_m + rear_overhang_m = length_m` within 0.005 m (rounded brochure values in mm
+can be about 1.5 mm off; the wrong stitch.json rear overhang is 79 mm off and is refused).
+
+Position in the vehicle frame (origin = centre of the footprint, the middle of the LENGTH, not of the wheelbase):
+front bumper at `y = +length/2`, rear bumper at `y = -length/2`, sides at `x = +-width/2`.
+Helpers: `footprint_corners_m()`, `front_axle_y_m()`, `rear_axle_y_m()`.
+Worked example (data1): front axle `y = 2.436 - 0.983 = 1.453`, rear axle `y = -2.436 + 0.979 = -1.457`, 2.910 m apart.
+
+Not in schema 1 (added later by the task that needs them): safety-zone distances (D3) and suggested
+camera mounts (F1b). The car corners in `configs/seam_fixed.json` are not yet taken from the profile
+(later task; for data1 they are the same car).
+
 ## Notes
 - Do not claim real-camera calibration was tested unless it was. B9 uses virtual cameras.
 - Put the checkerboard size (squares, square length in meters) and marker layout in the calibration CLI help.
@@ -89,6 +121,10 @@ T_vehicle_camera = [[1,  0, 0, 0.0],      R = first 3x3, t = last column = (0, 2
   data1 calibration: error about 1e-12 m. Check by eye: `scripts/show_ground_points.py` draws a 1 m ground grid
   and labelled points on raw frames (outside the repo). On data1 frame 700 the grid lies on
   the floor and follows the parking-slot lines.
+- F1a DONE (2026-12-16): `vehicle/profile.py` (`VehicleProfile`: `load`, `save`, `validate`,
+  `from_dict`, `to_dict`, plus `footprint_corners_m`, `front_axle_y_m`, `rear_axle_y_m`),
+  checks in `vehicle/validation.py`, example `configs/vehicles/avm_slam_data1.json` (param.yaml
+  numbers; height and track width unknown = null). Presets and the custom builder moved to F1c.
 - Next task: B5 (intrinsic calibration from checkerboard images; needs test images from G2,
   or synthetic checkerboards for the unit tests).
 - Notes / blockers: the ground is assumed flat (Z = 0); the car body is not modelled, so

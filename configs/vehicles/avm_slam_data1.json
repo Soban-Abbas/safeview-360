@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "name": "AVM-SLAM data1 car",
+  "description": "Car of the AVM-SLAM dataset (data1). Numbers from the dataset param.yaml (mm converted to m). Not from stitch.json: its rearOverhang 0.900 m does not add up to the length (see docs/DATASET.md). Height and track width are not given in the dataset, so they are unknown (null).",
+  "length_m": 4.872,
+  "width_m": 1.96,
+  "height_m": null,
+  "wheelbase_m": 2.91,
+  "front_overhang_m": 0.983,
+  "rear_overhang_m": 0.979,
+  "track_width_m": null
+}
