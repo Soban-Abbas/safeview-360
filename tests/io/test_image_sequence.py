@@ -131,3 +131,37 @@ def test_index_camera_folders_uses_names_only(tmp_path):
 
     assert index.names == ["2"]
     assert index.missing == {"1": [CameraId.FRONT], "3": [CameraId.LEFT]}
+
+
+def test_frame_set_at_reads_any_position_and_rejects_bad_index(tmp_path):
+    """frame_set_at(i) gives the same FrameSet as the i-th item of frames()."""
+    _make_dataset(tmp_path, ["5", "6", "7"])
+    source = ImageSequenceSource(tmp_path, ImageSequenceConfig(camera_folders=MAPPING))
+
+    last = source.frame_set_at(2)
+    first = source.frame_set_at(0)
+
+    assert last.timestamp_ns == 7
+    assert last.frames[CameraId.FRONT][0, 0, 0] == 102
+    assert first.timestamp_ns == 5
+    for i, from_iterator in enumerate(source.frames()):
+        from_index = source.frame_set_at(i)
+        assert from_index.timestamp_ns == from_iterator.timestamp_ns
+        for camera in from_iterator.frames:
+            assert np.array_equal(from_index.frames[camera], from_iterator.frames[camera])
+    with pytest.raises(IndexError):
+        source.frame_set_at(3)
+    with pytest.raises(IndexError):
+        source.frame_set_at(-1)
+
+
+def test_timestamp_at_uses_the_file_name_and_rejects_bad_index(tmp_path):
+    """timestamp_at(i) gives the i-th file number times the factor, without reading images."""
+    _make_dataset(tmp_path, ["5", "6", "7"])
+    config = ImageSequenceConfig(camera_folders=MAPPING, name_to_ns_factor=1000)
+    source = ImageSequenceSource(tmp_path, config)
+
+    assert source.timestamp_at(0) == 5000
+    assert source.timestamp_at(2) == 7000
+    with pytest.raises(IndexError):
+        source.timestamp_at(3)

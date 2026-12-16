@@ -12,7 +12,7 @@
 | A3 | `VideoFileSource`: 4 video files (any format OpenCV reads) with an optional per-camera time offset | Test with 4 tiny generated videos | TODO |
 | A4 | `LiveCameraSource` for 4 USB cameras by device index (design and interface only; test with a fake camera). Not needed for the demo | Interface done, documented | TODO |
 | A5 | Dev mode: resize factor, every-Nth-frame, start/end frame, single-camera mode (for the 4 GB laptop) | Options on all sources; tested | TODO |
-| A6 | `scripts/view_cameras.py`: show the 4 cameras in a 2x2 grid with timestamps | Runs on `data1` | TODO |
+| A6 | `scripts/view_cameras.py`: show the 4 cameras in a 2x2 grid with timestamps | Runs on `data1` | DONE |
 
 ## Notes
 - Frames are BGR `numpy` arrays (OpenCV convention).
@@ -27,6 +27,19 @@
   Folder scan shared with `ImageSequenceSource` via `index_camera_folders`.
   Result on `data1`: all 4 cameras in sync (1,426 frames each, 0 missing), median step 0.100 s,
   biggest gap 1.834 s between frame 550 and 551 (seconds assume file names are ns).
-- Next task: A6 (`scripts/view_cameras.py`, the 2x2 camera viewer), following the Phase 1 order in `docs/PLAN.md`.
+- A6 DONE (PR #10): `ui/camera_grid.py` (`build_camera_grid`: FrameSet -> one 2x2 image with camera
+  labels and an info bar; `format_frame_info`: frame index, file-name number, seconds since start)
+  and `scripts/view_cameras.py` (space pause, q/Esc quit, a/d or arrows one frame when paused,
+  `--root --config --scale --start --fps --step`). Added `ImageSequenceSource.frame_set_at(i)` so the
+  viewer can step back while holding one FrameSet in memory.
+  Checked on `data1` without a window: one frame read and drawn in about 0.11 s at `--scale 0.25`
+  (640x526 image); key handling tested with simulated key presses; `--fps` is an upper limit
+  (about 7-8 fps on Soban's laptop instead of 10).
+  Real window checked by Soban on 2026-12-16 on `data1`: playback with FRONT/BACK/LEFT/RIGHT
+  tiles, space pause/play, a/d and Left/Right step one frame when paused, q quits.
+  Step keys do nothing while playing (by design). Closing with the X button was not reported.
+- Later (from the PR #10 review): move `NS_PER_SECOND` from `io/sync_check.py` to `core/`.
+- Module A Phase 1 tasks (A1, A2, A6) are done. Next task: B1 in `docs/modules/`, following the
+  Phase 1 order in `docs/PLAN.md`. A3, A4, A5 stay TODO for later phases.
 - Notes / blockers: the 13-digit file-name number is likely nanoseconds, not confirmed (see `docs/DATASET.md`);
   `name_to_ns_factor` in the config (default 1) turns it into `timestamp_ns`.

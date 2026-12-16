@@ -137,13 +137,39 @@ class ImageSequenceSource(FrameSource):
         """Convert a file name to timestamp_ns using the config factor (unit UNVERIFIED)."""
         return int(name) * self._config.name_to_ns_factor
 
+    def timestamp_at(self, index: int) -> int:
+        """Return timestamp_ns of the FrameSet at position `index`, from its file name only.
+
+        Why: the viewer needs the start time; reading 4 full images just for that is wasteful.
+        """
+        if index < 0 or index >= len(self._index.names):
+            raise IndexError(f"Frame index {index} is outside 0..{len(self._index.names) - 1}")
+        return self.timestamp_ns(self._index.names[index])
+
+    def frame_set_at(self, index: int) -> FrameSet:
+        """Read the FrameSet at position `index` (0 = first complete file name).
+
+        Inputs:
+        - index: 0 .. len(self) - 1.
+
+        Output:
+        - FrameSet with one image per camera (read from disk now).
+
+        Why: a viewer must be able to jump back and forth (pause, previous frame)
+        while still holding only one FrameSet in memory.
+        """
+        if index < 0 or index >= len(self._index.names):
+            raise IndexError(f"Frame index {index} is outside 0..{len(self._index.names) - 1}")
+        name = self._index.names[index]
+        frames = {}
+        for camera_id in self.camera_ids:
+            frames[camera_id] = read_image(self._index.paths[camera_id][name])
+        return FrameSet(timestamp_ns=self.timestamp_ns(name), frames=frames)
+
     def frames(self) -> Iterator[FrameSet]:
         """Yield one FrameSet per complete file name, in time order.
 
         Each image is read from disk only when its FrameSet is created.
         """
-        for name in self._index.names:
-            frames = {}
-            for camera_id in self.camera_ids:
-                frames[camera_id] = read_image(self._index.paths[camera_id][name])
-            yield FrameSet(timestamp_ns=self.timestamp_ns(name), frames=frames)
+        for index in range(len(self._index.names)):
+            yield self.frame_set_at(index)
