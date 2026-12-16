@@ -7,12 +7,12 @@ Only `data1` is downloaded so far (about 1.5 GB). Put it in `data/avm_slam/` (se
 
 ## Structure (from `doc_tree.png`)
 ```
-DataN/
-  BEV/Data/Image/<timestamp>.png + data.csv      ready-made bird's-eye images (reference only)
-  Camera0..Camera3/Data/Image/<timestamp>.png + data.csv
+dataN/                                           (example: data1/)
+  BEV/Data/Image/<timestamp>.jpg + data.csv      ready-made bird's-eye images (reference only)
+  Camera0..Camera3/Data/Image/<timestamp>.jpg + data.csv
   IMU/Data/data.csv     Wheel/Data/data.csv      (not needed by us)
 ```
-- Images are PNG files, not video. 10 frames per second, 1280 x 960.
+- Images are JPG files, not video. 10 frames per second, 1280 x 960.
 - File names are timestamps. The same timestamp exists in all four cameras, so the cameras are synchronized.
 - `data1`: 1,426 frames per camera (about 142 s). Car drives forward in an underground garage.
   No people and no parking lines were seen in `data1` (checked by the maintainer).
