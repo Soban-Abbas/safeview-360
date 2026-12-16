@@ -1,0 +1,12 @@
+{
+  "_note": "ImageSequenceSource config for AVM-SLAM data1. camera_folders follows camId in stitch.json (0 left, 1 front, 2 right, 3 back) and was confirmed by the maintainer on 2026-12-16 by viewing frames (see docs/DATASET.md). name_to_ns_factor 1 uses the file-name number as timestamp_ns; the unit of that number is UNVERIFIED.",
+  "camera_folders": {
+    "Camera0": "left",
+    "Camera1": "front",
+    "Camera2": "right",
+    "Camera3": "back"
+  },
+  "image_subfolder": "Data/Image",
+  "image_extensions": [".jpg", ".png"],
+  "name_to_ns_factor": 1
+}

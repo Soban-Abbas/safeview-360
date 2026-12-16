@@ -10,8 +10,10 @@ readme = "README.md"
 requires-python = ">=3.10"
 # Keep dependencies minimal; add a dependency only when a module needs it.
 # numpy: images in core/types.py (FrameSet) are numpy arrays.
+# opencv-python: reads and writes image files (io/image_sequence.py).
 dependencies = [
   "numpy",
+  "opencv-python",
 ]
 
 [project.optional-dependencies]
