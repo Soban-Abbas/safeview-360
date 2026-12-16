@@ -131,3 +131,20 @@ def test_index_camera_folders_uses_names_only(tmp_path):
 
     assert index.names == ["2"]
     assert index.missing == {"1": [CameraId.FRONT], "3": [CameraId.LEFT]}
+
+
+def test_frame_set_at_reads_any_position_and_rejects_bad_index(tmp_path):
+    """frame_set_at(i) gives the same FrameSet as the i-th item of frames()."""
+    _make_dataset(tmp_path, ["5", "6", "7"])
+    source = ImageSequenceSource(tmp_path, ImageSequenceConfig(camera_folders=MAPPING))
+
+    last = source.frame_set_at(2)
+    first = source.frame_set_at(0)
+
+    assert last.timestamp_ns == 7
+    assert last.frames[CameraId.FRONT][0, 0, 0] == 102
+    assert first.timestamp_ns == 5
+    with pytest.raises(IndexError):
+        source.frame_set_at(3)
+    with pytest.raises(IndexError):
+        source.frame_set_at(-1)
