@@ -90,6 +90,8 @@ def _check_cam_info(entry: Dict[str, Any], camera: CameraId) -> None:
 
     Why: if a different stitch.json numbers the cameras another way, a silent mix-up
     (front calibration used for the left camera) would give a wrong bird's-eye view.
+    If "camInfo" is missing, the check is skipped on purpose (no error, no message):
+    the camId mapping alone is then trusted. The AVM-SLAM file always has camInfo.
     """
     cam_info = entry.get("camInfo")
     if cam_info is not None and str(cam_info).strip().lower() != camera.value:
