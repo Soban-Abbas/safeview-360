@@ -1,0 +1,79 @@
+"""Tests for CalibrationFile.load: errors in the JSON structure of the file.
+
+All data here is small and fake. No dataset is needed.
+"""
+
+import json
+from pathlib import Path
+from typing import Any, Dict
+
+import pytest
+
+from safeview360.calibration.model import CalibrationError, CalibrationFile
+
+
+def fake_camera_entry() -> Dict[str, Any]:
+    """One valid camera entry, as it looks in the JSON file."""
+    return {
+        "lens_model": "fisheye",
+        "image_size": [1280, 960],
+        "K": [[330.0, 0.0, 640.0], [0.0, 330.0, 480.0], [0.0, 0.0, 1.0]],
+        "D": [0.08, -0.02, 0.003, -0.0005],
+        "T_vehicle_camera": [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 2.3],
+            [0.0, -1.0, 0.0, 0.6],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+    }
+
+
+def fake_file_data() -> Dict[str, Any]:
+    """A valid calibration file as a dict (all four cameras use the same fake entry)."""
+    cameras = {name: fake_camera_entry() for name in ("front", "back", "left", "right")}
+    return {"schema_version": 1, "description": "fake", "cameras": cameras}
+
+
+def write_json(tmp_path: Path, data: Dict[str, Any]) -> Path:
+    """Write data to calib.json in tmp_path and return the path."""
+    path = tmp_path / "calib.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def test_load_valid_file(tmp_path: Path):
+    """The fake file data loads without error."""
+    calib = CalibrationFile.load(write_json(tmp_path, fake_file_data()))
+    assert calib.description == "fake"
+
+
+def test_load_unsupported_schema_version(tmp_path: Path):
+    """A file from a newer format version gets the schema_version error first."""
+    data = fake_file_data()
+    data["schema_version"] = 2
+    with pytest.raises(CalibrationError, match="Unsupported schema_version 2"):
+        CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_load_unknown_camera_name(tmp_path: Path):
+    """A camera name that is not a CameraId is rejected."""
+    data = fake_file_data()
+    data["cameras"]["roof"] = fake_camera_entry()
+    with pytest.raises(CalibrationError, match='Unknown camera "roof"'):
+        CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_load_missing_camera_key(tmp_path: Path):
+    """A camera entry without "D" is rejected and the message names the key."""
+    data = fake_file_data()
+    del data["cameras"]["left"]["D"]
+    with pytest.raises(CalibrationError, match=r"left.*missing key\(s\) \['D'\]"):
+        CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_load_ragged_matrix(tmp_path: Path):
+    """A K with a short row cannot become a matrix and gives a clear error."""
+    data = fake_file_data()
+    data["cameras"]["front"]["K"][1] = [0.0, 330.0]
+    with pytest.raises(CalibrationError, match="front.*K must be a list of numbers"):
+        CalibrationFile.load(write_json(tmp_path, data))
