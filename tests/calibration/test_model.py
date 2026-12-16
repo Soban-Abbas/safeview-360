@@ -120,3 +120,35 @@ def test_pinhole_wrong_distortion_length_is_an_error():
     calib.cameras[CameraId.BACK].D = np.zeros(3)
     with pytest.raises(CalibrationError, match="pinhole.*got length 3"):
         calib.validate()
+
+
+def test_pose_wrong_shape_is_an_error():
+    """T_vehicle_camera must be 4x4; a 3x4 matrix is rejected."""
+    calib = make_calibration()
+    calib.cameras[CameraId.RIGHT].T_vehicle_camera = np.eye(4)[:3]
+    with pytest.raises(CalibrationError, match="right.*T_vehicle_camera must be 4x4"):
+        calib.validate()
+
+
+def test_pose_wrong_last_row_is_an_error():
+    """The last row of T must be 0 0 0 1."""
+    calib = make_calibration()
+    calib.cameras[CameraId.RIGHT].T_vehicle_camera[3] = [0.0, 0.0, 1.0, 1.0]
+    with pytest.raises(CalibrationError, match=r"last row .* must be \[0, 0, 0, 1\]"):
+        calib.validate()
+
+
+def test_pose_scaled_rotation_is_an_error():
+    """A rotation part scaled by 2 is not orthonormal and is rejected."""
+    calib = make_calibration()
+    calib.cameras[CameraId.RIGHT].T_vehicle_camera[:3, :3] *= 2.0
+    with pytest.raises(CalibrationError, match="not orthonormal"):
+        calib.validate()
+
+
+def test_pose_mirror_rotation_is_an_error():
+    """A mirror (det(R) = -1) is orthonormal but not a rotation, so it is rejected."""
+    calib = make_calibration()
+    calib.cameras[CameraId.RIGHT].T_vehicle_camera[:3, 0] *= -1.0
+    with pytest.raises(CalibrationError, match="mirror"):
+        calib.validate()
