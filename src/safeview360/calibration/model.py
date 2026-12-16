@@ -159,6 +159,10 @@ def _to_readable_json(data: Dict[str, Any]) -> str:
 
     Why: plain json.dumps(indent=2) puts every number on its own line, so a 4x4 matrix
     becomes 20 lines. With this, the matrix reads as 4 rows, like on paper.
+
+    Known side effect: the pattern also matches number lists written inside a text value,
+    for example a description "see [1,   2]" is saved as "see [1, 2]". Only spaces change,
+    never the numbers, so this is harmless and kept simple on purpose.
     """
 
     text = json.dumps(data, indent=2)
