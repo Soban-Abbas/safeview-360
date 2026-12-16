@@ -143,7 +143,7 @@ def test_unknown_cam_id_is_an_error():
 def test_missing_camera_is_an_error():
     data = make_stitch()
     data["camParams"].pop()
-    with pytest.raises(CalibrationError):
+    with pytest.raises(CalibrationError, match="missing camera"):
         import_stitch_dict(data)
 
 
