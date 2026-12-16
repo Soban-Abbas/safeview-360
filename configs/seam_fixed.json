@@ -1,0 +1,10 @@
+{
+  "_note": "Fixed seams of the bird's-eye stitch (module C, birdseye/seam_fixed.py). Vehicle frame: X right, Y forward, origin on the ground at the car centre, meters. Each corner seam starts at origin_m (the car corner) and goes outward at angle_deg, measured from +X (right) counter-clockwise: front_right 0..90, front_left 90..180, back_left 180..270, back_right 270..360 (limits excluded). The corner points are the AVM-SLAM data1 car (4.872 m x 1.96 m, docs/DATASET.md); change them for another car. blend_width_m is the width of the band around each seam where the two cameras are mixed (0 = hard cut).",
+  "blend_width_m": 0.3,
+  "corners": {
+    "front_right": {"origin_m": [0.98, 2.436], "angle_deg": 45.0},
+    "front_left": {"origin_m": [-0.98, 2.436], "angle_deg": 135.0},
+    "back_left": {"origin_m": [-0.98, -2.436], "angle_deg": 225.0},
+    "back_right": {"origin_m": [0.98, -2.436], "angle_deg": 315.0}
+  }
+}
