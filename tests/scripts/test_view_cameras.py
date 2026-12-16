@@ -39,3 +39,10 @@ def test_parse_args_defaults_and_rejects_bad_values():
     for bad in (["--scale", "0"], ["--fps", "0"], ["--step", "0"], ["--start", "-1"]):
         with pytest.raises(SystemExit):
             view.parse_args(["--root", "r", "--config", "c.json"] + bad)
+
+
+def test_remaining_wait_subtracts_the_time_already_used():
+    """100 ms per frame, 30 ms used -> wait 70 ms; never less than 1 ms."""
+    view = _load_script()
+    assert view.remaining_wait_ms(100, 0.030) == 70
+    assert view.remaining_wait_ms(100, 0.5) == 1

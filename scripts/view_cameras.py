@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from typing import List, Optional
 
 import cv2
@@ -88,6 +89,19 @@ def wait_for_action(paused: bool, delay_ms: int) -> str:
             return action
 
 
+def remaining_wait_ms(frame_time_ms: float, used_seconds: float) -> int:
+    """Return how long to wait for a key so one frame takes frame_time_ms in total (at least 1).
+
+    Inputs:
+    - frame_time_ms: wanted time per frame (1000 / fps).
+    - used_seconds: time already spent reading and drawing this frame.
+
+    Why: reading and drawing take about 0.1 s; without subtracting it, 10 fps plays at ~5 fps.
+    At least 1 ms, because waitKeyEx(0) would wait forever.
+    """
+    return max(1, round(frame_time_ms - used_seconds * 1000))
+
+
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     """Read the command-line options.
 
@@ -100,7 +114,12 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--scale", type=float, default=DEFAULT_SCALE, help="resize factor for every camera image"
     )
     parser.add_argument("--start", type=int, default=0, help="first frame index (0 = first)")
-    parser.add_argument("--fps", type=float, default=DEFAULT_FPS, help="playback frames per second")
+    parser.add_argument(
+        "--fps",
+        type=float,
+        default=DEFAULT_FPS,
+        help="playback frames per second (an upper limit: a slow laptop plays slower)",
+    )
     parser.add_argument(
         "--step", type=int, default=1, help="during playback, show every Nth frame (1 = all)"
     )
@@ -128,19 +147,21 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # Start time from the first file name only (no image is read).
     start_ns = source.timestamp_at(0)
-    delay_ms = max(1, round(1000 / args.fps))
+    frame_time_ms = 1000 / args.fps
 
     index = args.start
     paused = False
     cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_AUTOSIZE)
     while True:
+        frame_started = time.perf_counter()
         frame_set = source.frame_set_at(index)  # the only FrameSet in memory
         info = format_frame_info(
             index, count, frame_set.timestamp_ns, start_ns, config.name_to_ns_factor, paused
         )
         cv2.imshow(WINDOW_NAME, build_camera_grid(frame_set, args.scale, info))
 
-        action = wait_for_action(paused, delay_ms)
+        used_seconds = time.perf_counter() - frame_started
+        action = wait_for_action(paused, remaining_wait_ms(frame_time_ms, used_seconds))
         if action == ACTION_QUIT:
             break
         if action == ACTION_PAUSE:
