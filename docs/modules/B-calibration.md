@@ -16,7 +16,7 @@ It produces a `CalibrationFile`; everything else only reads that file.
 ## Tasks
 | ID | Task | Done when | Status |
 |---|---|---|---|
-| B1 | `CalibrationFile` schema (see ARCHITECTURE), `load`, `save`, `validate`, schema version | Round-trip test; validation errors are clear | TODO |
+| B1 | `CalibrationFile` schema (see ARCHITECTURE), `load`, `save`, `validate`, schema version | Round-trip test; validation errors are clear | DONE |
 | B2 | AVM-SLAM importer: `stitch.json` -> `CalibrationFile`. FIRST resolve the open questions in `docs/DATASET.md` by code (undistort test, camera positions). Document the answers | Test: front camera is in front of the car, left is on the left, etc. | TODO |
 | B3 | Undistort helper + `scripts/show_undistort.py` to see the result on a dataset frame | Straight lines look straight (checked by eye, noted in PR) | TODO |
 | B4 | `GroundProjector`: pixel to ground (meters) and back, per camera, from a `CalibrationFile` | Round-trip error test; works for fisheye and pinhole | TODO |
@@ -52,5 +52,7 @@ Vehicle frame: see `docs/ARCHITECTURE.md` (X right, Y forward, Z up, origin on t
 
 ## Status and next task
 - Owner: Soban
-- Next task: B1
+- B1 DONE (2026-12-16): `CalibrationFile` in `calibration/model.py`, checks in `calibration/validation.py`,
+  per-camera dataclass in `calibration/camera.py`, example `configs/calibration_example.json`.
+- Next task: B2 (AVM-SLAM importer). It must write a `CalibrationFile` in the conventions above.
 - Notes / blockers: none
