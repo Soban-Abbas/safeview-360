@@ -2,7 +2,7 @@
 
 Reads one FrameSet at a time (never all frames), so it runs on the 4 GB laptop.
 Needs the real dataset, so it is a script and not a unit test. The drawing is done by
-safeview360.io.camera_grid (tested); this file only handles options, keys and the window.
+safeview360.ui.camera_grid (tested); this file only handles options, keys and the window.
 
 Usage (from the repo root):
     python scripts/view_cameras.py --root data/avm_slam/data1 --config configs/avm_slam_data1.json
@@ -23,7 +23,7 @@ from typing import List, Optional
 import cv2
 
 from safeview360.core.config import load_json_config
-from safeview360.io.camera_grid import build_camera_grid, format_frame_info
+from safeview360.ui.camera_grid import build_camera_grid, format_frame_info
 from safeview360.io.image_sequence import ImageSequenceSource
 from safeview360.io.image_sequence_config import parse_image_sequence_config
 

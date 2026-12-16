@@ -27,7 +27,7 @@
   Folder scan shared with `ImageSequenceSource` via `index_camera_folders`.
   Result on `data1`: all 4 cameras in sync (1,426 frames each, 0 missing), median step 0.100 s,
   biggest gap 1.834 s between frame 550 and 551 (seconds assume file names are ns).
-- A6 DONE (PR #10): `io/camera_grid.py` (`build_camera_grid`: FrameSet -> one 2x2 image with camera
+- A6 DONE (PR #10): `ui/camera_grid.py` (`build_camera_grid`: FrameSet -> one 2x2 image with camera
   labels and an info bar; `format_frame_info`: frame index, file-name number, seconds since start)
   and `scripts/view_cameras.py` (space pause, q/Esc quit, a/d or arrows one frame when paused,
   `--root --config --scale --start --fps --step`). Added `ImageSequenceSource.frame_set_at(i)` so the

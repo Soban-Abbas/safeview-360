@@ -1,10 +1,10 @@
-"""Tests for io/camera_grid.py, using tiny fake images (no window is opened)."""
+"""Tests for ui/camera_grid.py, using tiny fake images (no window is opened)."""
 
 import numpy as np
 import pytest
 
 from safeview360.core.types import CameraId, FrameSet
-from safeview360.io.camera_grid import (
+from safeview360.ui.camera_grid import (
     EMPTY_TILE_COLOR,
     LINE_HEIGHT,
     TEXT_MARGIN,
