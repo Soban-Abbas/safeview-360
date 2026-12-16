@@ -117,6 +117,23 @@ def test_fisheye_sees_ground_more_than_90_degrees_off_axis():
     assert back == pytest.approx(point, abs=ROUND_TRIP_TOLERANCE_M)
 
 
+def test_pinhole_ground_point_past_the_lens_fold_gives_none():
+    """Strong barrel lens (k1 = -0.3), camera 1 m high looking straight down.
+
+    The formula folds back at undistorted radius 1 (ground x = 1 m). Before the fold the
+    pixel moves right as x grows; past it the formula would put x = 2 m LEFT of the centre,
+    inside the image. That wrong pixel must be None instead.
+    """
+    T = pose((1, 0, 0), (0, -1, 0), (0, 0, -1), (0.0, 0.0, 1.0))
+    D = np.array([-0.3, 0.0, 0.0, 0.0, 0.0])
+    camera = CameraCalibration("pinhole", PINHOLE_K, D, SMALL_SIZE, T)
+    projector = GroundProjector(CalibrationFile(cameras={CameraId.FRONT: camera}))
+    u, _ = projector.ground_to_pixel(CameraId.FRONT, (0.8, 0.0))
+    assert u == pytest.approx(80.0 + 100.0 * 0.8 * (1 - 0.3 * 0.64))  # 144.64, right of centre
+    assert projector.ground_to_pixel(CameraId.FRONT, (2.0, 0.0)) is None
+    assert projector.ground_to_pixel(CameraId.FRONT, (2.0, 0.0), allow_outside_image=True) is None
+
+
 def test_pixel_above_the_horizon_gives_none():
     """A level front camera: rows above the image centre look at the sky, so no ground point."""
     T = pose((1, 0, 0), (0, 0, -1), (0, 1, 0), (0.0, 2.3, 0.6))  # level, from the B1 example

@@ -13,6 +13,7 @@ import numpy as np
 
 from safeview360.calibration.model import LENS_FISHEYE, LENS_PINHOLE, CameraCalibration
 from safeview360.geometry.fisheye_model import project_fisheye, unproject_fisheye
+from safeview360.geometry.pinhole_model import max_valid_radius
 
 # A pinhole camera sees only rays whose forward part (camera z of a unit ray) is above this.
 # Why: z = 0 is the plane of the lens; a normal lens cannot see on or behind it.
@@ -36,7 +37,7 @@ def project_rays(camera: CameraCalibration, rays: np.ndarray) -> np.ndarray:
     Inputs: camera (lens_model, K, D); rays = (N, 3) array or one (x, y, z), camera frame
     (x right, y down, z forward). A 3D point works too: only its direction matters.
     Output: (N, 2) pixels (u, v) = (column, row). Rows are NaN for rays the lens cannot see:
-    behind the lens plane for pinhole, beyond the lens limit for fisheye.
+    behind the lens plane, or beyond the lens formula limit (where the distortion folds back).
 
     Why: this is the "ground point -> pixel" half of the ground projector.
     """
@@ -53,8 +54,9 @@ def pixels_to_rays(camera: CameraCalibration, pixels: np.ndarray) -> np.ndarray:
 
     Inputs: camera (lens_model, K, D); pixels = (N, 2) array of (u, v), or one pixel.
     Output: (N, 3) unit rays: every 3D point t * ray with t > 0 is seen at that pixel.
-    Rows are NaN where the lens model cannot explain the pixel (for example the black area
-    outside a fisheye circle).
+    Rows are NaN where the lens model cannot explain the pixel (beyond the lens formula
+    limit). Note: the visible image circle of a fisheye can be smaller than that limit, so a
+    pixel in the black corner area may still get a ray.
 
     Why: a pixel alone has no depth; the ray plus the ground plane gives the ground point.
     """
@@ -67,10 +69,14 @@ def pixels_to_rays(camera: CameraCalibration, pixels: np.ndarray) -> np.ndarray:
 
 
 def _project_pinhole(camera: CameraCalibration, rays: np.ndarray) -> np.ndarray:
-    """Pinhole projection with OpenCV; NaN for rays on or behind the lens plane."""
+    """Pinhole projection with OpenCV; NaN behind the lens plane or past the lens fold."""
     pixels = np.full((len(rays), 2), np.nan)
     length = np.linalg.norm(rays, axis=1)
     in_front = rays[:, 2] > MIN_PINHOLE_RAY_Z * length
+    # Undistorted radius x/z, y/z; beyond max_valid_radius the distortion folds back.
+    safe_z = np.where(in_front, rays[:, 2], 1.0)
+    radius = np.hypot(rays[:, 0], rays[:, 1]) / safe_z
+    in_front &= radius < max_valid_radius(camera.D)
     if not np.any(in_front):
         return pixels
     # Divide by z so OpenCV sees points at depth 1 (same pixel, better numbers).
