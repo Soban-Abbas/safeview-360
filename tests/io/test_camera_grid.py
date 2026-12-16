@@ -104,8 +104,9 @@ def test_grid_follows_a_custom_layout_and_rejects_a_bad_one():
 
 
 def test_format_frame_info_shows_name_number_and_seconds_since_start():
-    """With factor 1000 the name 1500 is 1_500_000 ns; 2 ms after a start at name 1498."""
-    lines = format_frame_info(4, 10, 1_500_000, 1_498_000, name_to_ns_factor=1000)
+    """Names in ms (factor 1_000_000): name 1500 is 2 ms after a start at name 1498."""
+    factor = 1_000_000
+    lines = format_frame_info(4, 10, 1500 * factor, 1498 * factor, name_to_ns_factor=factor)
     assert lines == ["frame 5 / 10   file 1500", "t = 0.002 s since start"]
 
 
