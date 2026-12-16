@@ -14,9 +14,11 @@ dataN/                                           (example: data1/)
 ```
 - Images are `.jpg` files (checked in `data1`), not video, 1280 x 960 (checked). 10 frames per second (not checked).
   Our reader (`ImageSequenceSource`) accepts `.jpg` and `.png`.
-- File names are 13-digit numbers. What the number means and its unit are UNVERIFIED.
+- File names are 13-digit numbers. Unit: likely nanoseconds, not confirmed.
+  Evidence (measured on `data1`): the median step between frames is 100,000,050, and 1,426 frames
+  cover 146.9 s if the number is in nanoseconds. That is about 10 fps, which matches the 10 fps in `param.yaml`.
   Our code sorts frames by this number and treats the same name in the four cameras as the same moment.
-  `timestamp_ns` = number x `name_to_ns_factor` (config, default 1), so it may not be real nanoseconds.
+  `timestamp_ns` = number x `name_to_ns_factor` (config, kept at 1, which means the number is used as nanoseconds).
 - `data1`: 1,426 images in each of `Camera0..3`; every name is present in all four cameras (checked by A1 code).
   Car drives forward in an underground garage.
   No people and no parking lines were seen in `data1` (checked by the maintainer).

@@ -24,5 +24,6 @@
   `scripts/check_camera_mapping.py`. Camera mapping confirmed by Soban on 2026-12-16 (see `docs/DATASET.md`).
 - Next task: A2 (sync check utility). Note: A1 already reports names missing in some camera
   (`ImageSequenceSource.missing_names`); A2 can reuse `io/frame_index.py`.
-- Notes / blockers: the unit of the 13-digit file-name number is UNVERIFIED;
+  In `data1` the biggest step between frames is 1.83 s (a real gap), so A2 should report it.
+- Notes / blockers: the 13-digit file-name number is likely nanoseconds, not confirmed (see `docs/DATASET.md`);
   `name_to_ns_factor` in the config (default 1) turns it into `timestamp_ns`.
