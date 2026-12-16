@@ -142,7 +142,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     source = ImageSequenceSource(args.root, config)
     count = len(source)
     if args.start >= count:
-        print(f"--start {args.start} is too big: the dataset has {count} frames (0..{count - 1})")
+        print(
+            f"--start {args.start} is too big: the dataset has {count} frames (0..{count - 1})",
+            file=sys.stderr,
+        )
         return 1
 
     # Start time from the first file name only (no image is read).
