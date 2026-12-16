@@ -69,3 +69,27 @@ def test_missing_camera_is_an_error():
     del calib.cameras[CameraId.LEFT]
     with pytest.raises(CalibrationError, match="missing camera.*left"):
         calib.validate()
+
+
+def test_k_wrong_shape_is_an_error():
+    """K must be 3x3; a 2x3 matrix is rejected."""
+    calib = make_calibration()
+    calib.cameras[CameraId.FRONT].K = np.array([[330.0, 0.0, 640.0], [0.0, 330.0, 480.0]])
+    with pytest.raises(CalibrationError, match="front.*K must be 3x3"):
+        calib.validate()
+
+
+def test_k_non_positive_focal_length_is_an_error():
+    """A focal length of 0 or less is rejected."""
+    calib = make_calibration()
+    calib.cameras[CameraId.FRONT].K[1, 1] = -5.0
+    with pytest.raises(CalibrationError, match="focal lengths in K must be positive"):
+        calib.validate()
+
+
+def test_k_not_invertible_is_an_error():
+    """A K with an all-zero last row has determinant 0 and is rejected."""
+    calib = make_calibration()
+    calib.cameras[CameraId.FRONT].K[2] = [0.0, 0.0, 0.0]
+    with pytest.raises(CalibrationError, match="K is not invertible"):
+        calib.validate()
