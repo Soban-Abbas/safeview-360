@@ -154,6 +154,29 @@ def test_missing_key_is_an_error():
         import_stitch_dict(data)
 
 
+def test_duplicate_cam_id_is_an_error():
+    data = make_stitch()
+    data["camParams"][1]["camId"] = 0
+    data["camParams"][1]["camInfo"] = "left"
+    with pytest.raises(CalibrationError, match="appears twice"):
+        import_stitch_dict(data)
+
+
+@pytest.mark.parametrize("key", ["inputCfg", "camParams"])
+def test_missing_input_cfg_or_cam_params_is_an_error(key: str):
+    data = make_stitch()
+    del data[key]
+    with pytest.raises(CalibrationError, match="inputCfg"):
+        import_stitch_dict(data)
+
+
+def test_extrinsics_without_12_numbers_is_an_error():
+    data = make_stitch()
+    data["camParams"][0]["Extrinsics"] = data["camParams"][0]["Extrinsics"][:11]
+    with pytest.raises(CalibrationError, match="12 numbers"):
+        import_stitch_dict(data)
+
+
 def test_import_from_file_then_save_and_load(tmp_path: Path):
     stitch_path = tmp_path / "stitch.json"
     stitch_path.write_text(json.dumps(make_stitch()), encoding="utf-8")
