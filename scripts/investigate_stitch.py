@@ -146,12 +146,112 @@ def question_b(stitch: dict) -> Tuple[str, Dict[str, np.ndarray]]:
     return passing, positions_of.get(passing, {})
 
 
+def question_c(stitch: dict, param: Dict[str, float], positions: Dict[str, np.ndarray]) -> None:
+    """Print evidence for the vehicle frame origin (car centre or an axle).
+
+    Idea: for each guess of the origin, compute where the bumpers are. The front camera must
+    sit just behind the front bumper and the back camera just in front of the rear bumper.
+    """
+    print("\n=== c) Vehicle frame origin ===")
+    car = stitch["carInfo"][0]
+    length, width = car["carLength"], car["carWidth"]
+    front_oh = param["CarInfo.FrontOverHang"] / MM_PER_M
+    rear_oh = param["CarInfo.RearOverHang"] / MM_PER_M
+    wheelbase = param["CarInfo.Wheelbase"] / MM_PER_M
+    print(
+        f"stitch.json: length {length:.3f}, width {width:.3f}, wheelbase {car['wheelbase']:.3f}, "
+        f"rearOverhang {car['rearOverhang']:.3f}, extendRange {car['extendRange']:.3f}"
+    )
+    print(
+        f"param.yaml : front overhang {front_oh:.3f} + wheelbase {wheelbase:.3f} + rear overhang "
+        f"{rear_oh:.3f} = {front_oh + wheelbase + rear_oh:.3f} (car length {length:.3f})"
+    )
+    print(
+        f"Note: rearOverhang differs: stitch.json {car['rearOverhang']:.3f}, "
+        f"param.yaml {rear_oh:.3f}"
+    )
+    print(
+        f"Middle of the wheelbase, measured from the car centre: "
+        f"{(rear_oh - front_oh) / 2:+.3f} m (along Y)"
+    )
+
+    guesses = {
+        "car centre": (length / 2, -length / 2),
+        "rear axle": (length - rear_oh, -rear_oh),
+        "front axle": (front_oh, -(length - front_oh)),
+    }
+    front_y, back_y = positions["front"][1], positions["back"][1]
+    print(f"Front camera Y = {front_y:.3f}, back camera Y = {back_y:.3f}")
+    for name, (front_bumper, rear_bumper) in guesses.items():
+        print(
+            f"  origin at {name:<10}: front camera {front_bumper - front_y:+.3f} m behind the "
+            f"front bumper, back camera {back_y - rear_bumper:+.3f} m in front of the rear bumper"
+        )
+    print("  (a camera mounted on the body should give a small positive number, a few cm)")
+    print(
+        f"Left camera X = {positions['left'][0]:.3f}, right camera X = {positions['right'][0]:.3f}"
+        f", half car width = {width / 2:.3f} (mirror cameras stick out a little)"
+    )
+
+
+def question_d_numbers(stitch: dict, param: Dict[str, float]) -> None:
+    """Print what the numbers say about Intrinsics, VisualStart/End and skewingH/W.
+
+    Idea: the reference BEV image is made by a virtual camera looking down from a known
+    height (param.yaml). Its scale is fx / height pixels per meter, so the image size in
+    meters can be compared with VisualStart/End.
+    """
+    print("\n=== d) Intrinsics (fx=100), VisualStart/End, skewingH/W ===")
+    car = stitch["carInfo"][0]
+    height_m = param["BevCam.CamHeight"] / MM_PER_M
+    px_per_m = param["BevCam.fx"] / height_m
+    half_w = param["BevCam.ImgWidth"] / 2 / px_per_m
+    half_h = param["BevCam.ImgHeight"] / 2 / px_per_m
+    print(
+        f"BEV scale {px_per_m:.1f} px/m; BEV image half width {half_w:.3f} m, "
+        f"half height {half_h:.3f} m"
+    )
+    print(
+        f"BEV cx, cy = {param['BevCam.cx']}, {param['BevCam.cy']}; image centre = "
+        f"{(param['BevCam.ImgWidth'] - 1) / 2}, {(param['BevCam.ImgHeight'] - 1) / 2}"
+    )
+    half_car = {
+        "left": car["carWidth"] / 2,
+        "right": car["carWidth"] / 2,
+        "front": car["carLength"] / 2,
+        "back": car["carLength"] / 2,
+    }
+    half_bev = {"left": half_w, "right": half_w, "front": half_h, "back": half_h}
+    for cam in stitch["camParams"]:
+        name = cam["camInfo"]
+        print(
+            f"  {name:<5} VisualStart {cam['VisualStart']:.3f} = half car size "
+            f"{half_car[name]:.3f} + {cam['VisualStart'] - half_car[name]:.3f};  "
+            f"VisualEnd {cam['VisualEnd']:.3f} vs BEV half size {half_bev[name]:.3f}"
+        )
+    ori = cam["oriIntrinsics"]
+    new = cam["Intrinsics"]
+    print(
+        f"oriIntrinsics fx {ori[0]:.3f}, Intrinsics fx {new[0]:.3f} (ratio {ori[0] / new[0]:.3f})"
+        f"; both have cx, cy = {new[2]}, {new[5]} = centre of the 1280 x 960 image"
+    )
+    cfg = stitch["inputCfg"][0]
+    print(
+        f"skewingH {cfg['skewingH']:.3f}, skewingW {cfg['skewingW']:.3f}, isUndistort "
+        f"{cfg['isUndistort']}: no number above explains skewing."
+    )
+
+
 def main() -> int:
     """Run every check and print the evidence."""
     args = parse_args()
     stitch = json.loads(Path(args.stitch).read_text(encoding="utf-8"))
+    param = read_param_yaml(Path(args.param))
     passing, positions = question_b(stitch)
     print(f"\nReading that passes: {passing}")
+    if passing:
+        question_c(stitch, param, positions)
+    question_d_numbers(stitch, param)
     return 0
 
 
