@@ -185,3 +185,11 @@ def test_saved_file_has_one_matrix_row_per_line(tmp_path: Path):
     path = tmp_path / "calib.json"
     make_calibration().save(path)
     assert "[0.0, 0.0, 0.0, 1.0]" in path.read_text(encoding="utf-8")
+
+
+def test_pose_rotation_rounded_to_4_decimals_passes():
+    """A rotation written with only 4 decimals (like some dataset files) is still accepted."""
+    calib = make_calibration()
+    T = calib.cameras[CameraId.FRONT].T_vehicle_camera
+    T[:3, :3] = np.round(T[:3, :3], 4)
+    calib.validate()

@@ -33,9 +33,11 @@ DISTORTION_LENGTHS = {
 # which is many thousands, so this only catches broken matrices.
 MIN_ABS_DET_K = 1e-9
 
-# Tolerance (no unit) for "R is a rotation": R^T R = I and det(R) = 1 up to this error.
-# 1e-6 allows rounding from saving numbers to JSON, but catches scaled or skewed matrices.
-ROTATION_TOLERANCE = 1e-6
+# Tolerance (no unit) for "T is a rigid transform": every entry of R^T R may differ from the
+# identity (and the last row of T from 0 0 0 1) by at most this much. 1e-3 accepts rotations
+# written with only 4 decimals (as in some dataset files), but still catches scaled or skewed
+# matrices. rtol=0 is used with it, so the diagonal and off-diagonal get the same tolerance.
+ROTATION_TOLERANCE = 1e-3
 
 
 def check_lens_model(name: str, cam: CameraCalibration) -> None:
@@ -127,13 +129,13 @@ def check_pose(name: str, cam: CameraCalibration) -> None:
         )
     if not np.all(np.isfinite(T)):
         raise CalibrationError(f'Camera "{name}": T_vehicle_camera contains NaN or infinite values')
-    if not np.allclose(T[3], [0.0, 0.0, 0.0, 1.0], atol=ROTATION_TOLERANCE):
+    if not np.allclose(T[3], [0.0, 0.0, 0.0, 1.0], rtol=0.0, atol=ROTATION_TOLERANCE):
         raise CalibrationError(
             f'Camera "{name}": last row of T_vehicle_camera must be [0, 0, 0, 1], '
             f"got {T[3].tolist()}"
         )
     R = T[:3, :3]
-    if not np.allclose(R.T @ R, np.eye(3), atol=ROTATION_TOLERANCE):
+    if not np.allclose(R.T @ R, np.eye(3), rtol=0.0, atol=ROTATION_TOLERANCE):
         raise CalibrationError(
             f'Camera "{name}": rotation part of T_vehicle_camera is not orthonormal '
             "(R^T R must be the identity)"
