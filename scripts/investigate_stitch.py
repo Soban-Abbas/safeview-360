@@ -23,6 +23,9 @@ from typing import Dict, List, Tuple
 
 import numpy as np
 
+# Same folder (scripts/). Python puts the script's folder on the import path when it runs it.
+import investigate_stitch_images as images_check
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT_DIR = Path(tempfile.gettempdir()) / "safeview360_stitch_check"
 
@@ -252,6 +255,23 @@ def main() -> int:
     if passing:
         question_c(stitch, param, positions)
     question_d_numbers(stitch, param)
+
+    if not args.root:
+        print("\nNo --root given: image checks a) and e) skipped.")
+        return 0
+    out_dir = Path(args.out)
+    if is_inside_repo(out_dir):
+        print(f"Refusing to write inside the repo: {out_dir.resolve()}. Choose a folder outside.")
+        return 1
+    out_dir.mkdir(parents=True, exist_ok=True)
+    root = Path(args.root)
+    name = images_check.frame_names(root)[args.index]
+    print(f"\nFrame used for the images: {name}")
+    images_check.question_a(stitch, root, name, out_dir)
+    scores = images_check.question_e(stitch, param, root, args.index, out_dir)
+    best = max((label for label in scores if "+" in label), key=lambda k: scores[k])
+    print(f"\nBest BEV match: {best} (score {scores[best]:+.3f})")
+    print(f"Open this folder to look at the images: {out_dir.resolve()}")
     return 0
 
 
