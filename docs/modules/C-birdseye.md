@@ -58,7 +58,9 @@ the overlap so a tall object falls fully on one side.
   slot lines, numbers and yellow lane line as the reference, lines continue across the seams.
   Correlation with the reference near the car on each camera's own side (1.6 to 5 m from the
   car outline, own region only): 0.98 to 0.99 for all 4 cameras, best shift 0 or 1 px
-  (C1 average of the cameras on the same pixels: 0.58 to 0.80).
+  (C1 average of the cameras on the same pixels: 0.58 to 0.80). The reference BEV is built by
+  the dataset from the same images and calibration, so this shows agreement with the dataset's
+  stitch, NOT accuracy on the real ground; do not use it as an accuracy claim in the report.
 - Limits (C2): flat ground and no car body model as in C1, so tall things (pillars, other
   cars) are stretched and can be cut or doubled at a seam (that is what C5 is for). The area
   under the car is neither hidden nor drawn (it shows the car body, and a black hole where no
