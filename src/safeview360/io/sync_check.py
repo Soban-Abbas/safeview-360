@@ -114,3 +114,56 @@ def biggest_gaps(steps: List[Gap], count: int) -> List[Gap]:
     """
     ordered = sorted(steps, key=lambda step: (-step.seconds, step.index))
     return ordered[:count]
+
+
+# How many of the largest gaps the report lists by default.
+DEFAULT_GAP_COUNT = 5
+
+
+@dataclass(frozen=True)
+class SyncReport:
+    """Everything the sync check found, ready to print.
+
+    - cameras: one CameraSummary per camera.
+    - complete_count: names present in EVERY camera (these become FrameSets).
+    - missing_count: names present in some cameras but missing in at least one.
+    - median_step_s: normal time step between complete frames (None if fewer than 2).
+    - gaps: the largest steps between complete frames, biggest first.
+    - in_sync: True when every camera has exactly the same names (and at least one).
+    """
+
+    cameras: List[CameraSummary]
+    complete_count: int
+    missing_count: int
+    median_step_s: Optional[float]
+    gaps: List[Gap]
+    in_sync: bool
+
+
+def build_sync_report(
+    index: FrameIndex, name_to_ns_factor: int, gap_count: int = DEFAULT_GAP_COUNT
+) -> SyncReport:
+    """Check one FrameIndex: per-camera counts, missing names, median step and biggest gaps.
+
+    Inputs:
+    - index: FrameIndex (file names only) from index_camera_folders.
+    - name_to_ns_factor: from the dataset config; turns a name into nanoseconds.
+    - gap_count: how many of the largest steps to keep.
+
+    Output:
+    - SyncReport.
+
+    Why: before using a dataset we must know the cameras really line up in time,
+    and where the recording jumps (a gap would look like a sudden jump in the bird's-eye view).
+    Steps are measured on the COMPLETE names only, because only those become FrameSets.
+    """
+    steps = frame_steps(index.names, name_to_ns_factor)
+    in_sync = len(index.missing) == 0 and len(index.names) > 0
+    return SyncReport(
+        cameras=summarize_cameras(index),
+        complete_count=len(index.names),
+        missing_count=len(index.missing),
+        median_step_s=median_step_seconds(steps),
+        gaps=biggest_gaps(steps, gap_count),
+        in_sync=in_sync,
+    )
