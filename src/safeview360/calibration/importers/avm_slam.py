@@ -83,3 +83,61 @@ def camera_from_entry(entry: Dict[str, Any], image_size: Tuple[int, int]) -> Cam
         image_size=image_size,
         T_vehicle_camera=t_vehicle_camera_from_extrinsics(entry["Extrinsics"]),
     )
+
+
+def _check_cam_info(entry: Dict[str, Any], camera: CameraId) -> None:
+    """Raise if the entry's "camInfo" text disagrees with our camId mapping.
+
+    Why: if a different stitch.json numbers the cameras another way, a silent mix-up
+    (front calibration used for the left camera) would give a wrong bird's-eye view.
+    """
+    cam_info = entry.get("camInfo")
+    if cam_info is not None and str(cam_info).strip().lower() != camera.value:
+        raise CalibrationError(
+            f'camId {entry["camId"]} is "{camera.value}" in our mapping, '
+            f'but stitch.json says camInfo "{cam_info}"'
+        )
+
+
+def import_stitch_dict(data: Dict[str, Any]) -> CalibrationFile:
+    """Convert the parsed stitch.json content into a validated CalibrationFile.
+
+    Input: data = the JSON object of stitch.json.
+    Output: CalibrationFile with front, back, left and right. Raises CalibrationError
+    with a clear message if something is missing or wrong.
+
+    Why a dict version: tests can use a tiny fake stitch.json without files.
+    """
+    try:
+        input_cfg = data["inputCfg"][0]
+        image_size = (int(input_cfg["rgbImgW"]), int(input_cfg["rgbImgH"]))
+        entries = data["camParams"]
+    except (KeyError, IndexError, TypeError) as e:
+        raise CalibrationError(
+            "stitch.json needs inputCfg[0].rgbImgW / rgbImgH and a camParams list"
+        ) from e
+
+    cameras: Dict[CameraId, CameraCalibration] = {}
+    for entry in entries:
+        missing = [key for key in REQUIRED_CAMERA_KEYS if key not in entry]
+        if missing:
+            raise CalibrationError(f"stitch.json camera entry is missing {missing}")
+        camera = CAMERA_OF_CAM_ID.get(entry["camId"])
+        if camera is None:
+            raise CalibrationError(f"Unknown camId {entry['camId']} in stitch.json")
+        if camera in cameras:
+            raise CalibrationError(f"camId {entry['camId']} appears twice in stitch.json")
+        _check_cam_info(entry, camera)
+        cameras[camera] = camera_from_entry(entry, image_size)
+
+    calibration = CalibrationFile(cameras=cameras, description=DESCRIPTION)
+    calibration.validate()
+    return calibration
+
+
+def import_stitch_json(path: str | Path) -> CalibrationFile:
+    """Read an AVM-SLAM stitch.json file and return our CalibrationFile.
+
+    Input: path to stitch.json. Output: validated CalibrationFile; save it with .save().
+    """
+    return import_stitch_dict(load_json_config(path))
