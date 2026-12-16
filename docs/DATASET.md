@@ -12,12 +12,17 @@ dataN/                                           (example: data1/)
   Camera0..Camera3/Data/Image/<timestamp>.jpg + data.csv
   IMU/Data/data.csv     Wheel/Data/data.csv      (not needed by us)
 ```
-- Images are JPG files, not video. 10 frames per second, 1280 x 960.
-- File names are timestamps. The same timestamp exists in all four cameras, so the cameras are synchronized.
-- `data1`: 1,426 frames per camera (about 142 s). Car drives forward in an underground garage.
+- Images are `.jpg` files (checked in `data1`), not video, 1280 x 960 (checked). 10 frames per second (not checked).
+  Our reader (`ImageSequenceSource`) accepts `.jpg` and `.png`.
+- File names are 13-digit numbers. What the number means and its unit are UNVERIFIED.
+  Our code sorts frames by this number and treats the same name in the four cameras as the same moment.
+  `timestamp_ns` = number x `name_to_ns_factor` (config, default 1), so it may not be real nanoseconds.
+- `data1`: 1,426 images in each of `Camera0..3`; every name is present in all four cameras (checked by A1 code).
+  Car drives forward in an underground garage.
   No people and no parking lines were seen in `data1` (checked by the maintainer).
 - Camera ids in `stitch.json`: `camId 0 = left`, `1 = front`, `2 = right`, `3 = back`.
-  Folders `Camera0..3` are believed to match these ids. VERIFY by looking at frames (task A1).
+  Folders `Camera0..3` are believed to match these ids (used in `configs/avm_slam_data1.json`).
+  VERIFY by looking at frames: run `scripts/check_camera_mapping.py` (task A1).
 
 ## `stitch.json` contents
 - `camParams[]` per camera: `Distortion` (4 numbers), `Extrinsics` (12 numbers, probably a 3x4 [R|t] row-major),
