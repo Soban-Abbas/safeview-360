@@ -27,6 +27,10 @@ DISTORTION_LENGTHS = {
 # which is many thousands, so this only catches broken matrices.
 MIN_ABS_DET_K = 1e-9
 
+# Tolerance (no unit) for "R is a rotation": R^T R = I and det(R) = 1 up to this error.
+# 1e-6 allows rounding from saving numbers to JSON, but catches scaled or skewed matrices.
+ROTATION_TOLERANCE = 1e-6
+
 
 def check_lens_model(name: str, cam: CameraCalibration) -> None:
     """Check that lens_model is one we support ("fisheye" or "pinhole").
@@ -98,3 +102,40 @@ def check_distortion(name: str, cam: CameraCalibration) -> None:
         )
     if not np.all(np.isfinite(D)):
         raise CalibrationError(f'Camera "{name}": D contains NaN or infinite values')
+
+
+def check_pose(name: str, cam: CameraCalibration) -> None:
+    """Check T_vehicle_camera is a valid rigid transform (rotation + translation in meters).
+
+    A rigid transform is [[R, t], [0, 0, 0, 1]] where R is a rotation: its columns are
+    unit length and at right angles (R^T R = I), and det(R) = +1 (not a mirror image).
+
+    Why: a scaled, skewed or mirrored matrix is not a real camera pose. It would silently
+    stretch or flip the bird's-eye view.
+    """
+
+    T = np.asarray(cam.T_vehicle_camera, dtype=float)
+    if T.shape != (4, 4):
+        raise CalibrationError(
+            f'Camera "{name}": T_vehicle_camera must be 4x4, got shape {T.shape}'
+        )
+    if not np.all(np.isfinite(T)):
+        raise CalibrationError(
+            f'Camera "{name}": T_vehicle_camera contains NaN or infinite values'
+        )
+    if not np.allclose(T[3], [0.0, 0.0, 0.0, 1.0], atol=ROTATION_TOLERANCE):
+        raise CalibrationError(
+            f'Camera "{name}": last row of T_vehicle_camera must be [0, 0, 0, 1], '
+            f"got {T[3].tolist()}"
+        )
+    R = T[:3, :3]
+    if not np.allclose(R.T @ R, np.eye(3), atol=ROTATION_TOLERANCE):
+        raise CalibrationError(
+            f'Camera "{name}": rotation part of T_vehicle_camera is not orthonormal '
+            "(R^T R must be the identity)"
+        )
+    if np.linalg.det(R) < 0:
+        raise CalibrationError(
+            f'Camera "{name}": rotation part of T_vehicle_camera is a mirror (det(R) = -1), '
+            "it must be a proper rotation (det(R) = +1)"
+        )
