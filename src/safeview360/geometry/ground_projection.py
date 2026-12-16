@@ -22,9 +22,11 @@ from safeview360.geometry.lens import pixels_to_rays, project_rays
 # Height of the ground plane in the vehicle frame (meters). Our frame puts the origin on it.
 GROUND_Z_M = 0.0
 
-# A ray must point down by at least this much (Z part of the unit ray in the vehicle frame)
-# to hit the ground. Why: a ray at or above the horizon never reaches the ground; one that is
-# almost level would hit it absurdly far away because of tiny calibration errors.
+# A ray must point down by more than this (Z part of the unit ray in the vehicle frame) to
+# hit the ground. It only rejects rays at or above the horizon, with a tiny margin for
+# rounding. It does NOT limit the distance: a ray just below the horizon still hits the
+# ground very far away (for example about 1000 km for a camera 1 m high). Callers that care
+# (zones, detections) must apply their own maximum distance.
 MIN_RAY_DOWN = 1e-6
 
 # Pixel (u, v) is inside the image if -0.5 <= u <= width - 0.5 (same for v and height).
