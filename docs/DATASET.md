@@ -21,7 +21,11 @@ dataN/                                           (example: data1/)
   `timestamp_ns` = number x `name_to_ns_factor` (config, kept at 1, which means the number is used as nanoseconds).
 - `data1`: 1,426 images in each of `Camera0..3`; every name is present in all four cameras (checked by A1 code).
   Car drives forward in an underground garage.
-  No people and no parking lines were seen in `data1` (checked by the maintainer).
+  No people were seen in `data1` (checked by the maintainer).
+  Correction (task B2): `data1` DOES contain painted parking slots. Example: the reference `BEV`
+  image of frame index 700 (file `1658432068514.jpg`) shows slots 683 to 685 on the left and
+  598 to 599 on the right, with white lines and slot numbers. An earlier version of this file said
+  there were no parking lines.
 - Camera ids in `stitch.json`: `camId 0 = left`, `1 = front`, `2 = right`, `3 = back`.
   Folders `Camera0..3` match these ids: `Camera0` = left, `Camera1` = front, `Camera2` = right,
   `Camera3` = back. Confirmed by the maintainer on 2026-12-16 by viewing frames from
@@ -33,6 +37,9 @@ dataN/                                           (example: data1/)
   `Intrinsics` (fx=fy=100, cx=639.5, cy=479.5), `oriIntrinsics` (fx=fy=327.59, cx=639.5, cy=479.5),
   `VisualStart`/`VisualEnd`, `camId`, `camInfo`.
 - `carInfo`: carLength 4.872 m, carWidth 1.96 m, wheelbase 2.91 m, rearOverhang 0.9 m, extendRange 0.2.
+  Mismatch: `rearOverhang` is 0.900 m here but 0.979 m in `param.yaml`. `param.yaml` adds up
+  (front 0.983 + wheelbase 2.910 + rear 0.979 = 4.872 = car length), so `param.yaml` is more likely
+  right. The importer does not use this number.
 - `inputCfg`: image 1280 x 960, `isUndistort 0`, `skewingH/W 0.6`.
 
 ## `param.yaml` contents
@@ -50,5 +57,6 @@ Vehicle frame `Xv` to the right, `Yv` forward, origin `Ov` near the middle of th
 5. The reference `BEV` images are useful to compare against our own bird's-eye view.
 
 ## What the dataset cannot give us (use Blender, module G)
-People or vehicles near the car, objects placed exactly on a seam, painted parking spaces,
+People or vehicles near the car, objects placed exactly on a seam, parking spaces with known
+ground-truth positions (painted slots exist in `data1`, but their positions are not given),
 checkerboard images for lens calibration, known ground-truth distances.
