@@ -6,12 +6,13 @@ with tiny fake images. Which camera goes in which cell is a parameter (no fixed 
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 
 from safeview360.core.types import CameraId, FrameSet
+from safeview360.io.sync_check import NS_PER_SECOND
 
 # Text drawing settings (OpenCV Hershey font). Sizes are in pixels unless noted.
 FONT = cv2.FONT_HERSHEY_SIMPLEX
@@ -153,3 +154,34 @@ def build_camera_grid(
     if info_lines:
         grid = np.vstack([make_info_bar(info_lines, grid.shape[1]), grid])
     return grid
+
+
+def format_frame_info(
+    index: int,
+    count: int,
+    timestamp_ns: int,
+    start_timestamp_ns: int,
+    name_to_ns_factor: int,
+    paused: bool = False,
+) -> List[str]:
+    """Make the info-bar text: frame position, file-name number and seconds since the start.
+
+    Inputs:
+    - index: position of this FrameSet (0-based); shown 1-based to the user.
+    - count: number of FrameSets in the source.
+    - timestamp_ns / start_timestamp_ns: this FrameSet and the first FrameSet.
+    - name_to_ns_factor: from the dataset config; file-name number = timestamp_ns // factor.
+    - paused: adds "PAUSED" so the user knows the keys a/d now step frames.
+
+    Output:
+    - two short text lines.
+
+    Why: the file-name number lets you find the exact image files on disk; the seconds show
+    gaps in the recording. Seconds are only right if the factor is right (unit UNVERIFIED).
+    """
+    name_number = timestamp_ns // name_to_ns_factor
+    seconds = (timestamp_ns - start_timestamp_ns) / NS_PER_SECOND
+    second_line = f"t = {seconds:.3f} s since start"
+    if paused:
+        second_line += "   PAUSED"
+    return [f"frame {index + 1} / {count}   file {name_number}", second_line]
