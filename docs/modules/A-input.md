@@ -35,8 +35,9 @@
   Checked on `data1` without a window: one frame read and drawn in about 0.11 s at `--scale 0.25`
   (640x526 image); key handling tested with simulated key presses; `--fps` is an upper limit
   (about 7-8 fps on Soban's laptop instead of 10).
-  NOT yet checked: the real window (pause, stepping, quit, closing with X). Soban checks this
-  before merging PR #10, then replaces this line with the result.
+  Real window checked by Soban on 2026-12-16 on `data1`: playback with FRONT/BACK/LEFT/RIGHT
+  tiles, space pause/play, a/d and Left/Right step one frame when paused, q quits.
+  Step keys do nothing while playing (by design). Closing with the X button was not reported.
 - Later (from the PR #10 review): move `NS_PER_SECOND` from `io/sync_check.py` to `core/`.
 - Module A Phase 1 tasks (A1, A2, A6) are done. Next task: B1 in `docs/modules/`, following the
   Phase 1 order in `docs/PLAN.md`. A3, A4, A5 stay TODO for later phases.
