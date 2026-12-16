@@ -16,6 +16,9 @@ from safeview360.io.frame_index import FrameIndex
 # Nanoseconds in one second (timestamps are in ns, the report shows seconds).
 NS_PER_SECOND = 1_000_000_000
 
+# How many of the largest gaps the report lists by default.
+DEFAULT_GAP_COUNT = 5
+
 
 @dataclass(frozen=True)
 class CameraSummary:
@@ -60,8 +63,8 @@ def summarize_cameras(index: FrameIndex) -> List[CameraSummary]:
 
 
 @dataclass(frozen=True)
-class Gap:
-    """The time step between two neighbouring complete frames.
+class Step:
+    """The time step between two neighbouring complete frames (a big step is a gap).
 
     - index: position of the frame BEFORE the step in the list of complete names
       (the step goes from frame `index` to frame `index + 1`).
@@ -75,7 +78,7 @@ class Gap:
     seconds: float
 
 
-def frame_steps(names: List[str], name_to_ns_factor: int) -> List[Gap]:
+def frame_steps(names: List[str], name_to_ns_factor: int) -> List[Step]:
     """Compute the time step between every pair of neighbouring names.
 
     Inputs:
@@ -83,20 +86,20 @@ def frame_steps(names: List[str], name_to_ns_factor: int) -> List[Gap]:
     - name_to_ns_factor: timestamp_ns = int(name) * factor (same rule as ImageSequenceSource).
 
     Output:
-    - one Gap per neighbouring pair (len(names) - 1 items, empty for 0 or 1 name).
+    - one Step per neighbouring pair (len(names) - 1 items, empty for 0 or 1 name).
 
     Why: the median step gives the frame rate; unusually large steps are recording gaps.
     """
-    steps: List[Gap] = []
+    steps: List[Step] = []
     for i in range(len(names) - 1):
         step_ns = (int(names[i + 1]) - int(names[i])) * name_to_ns_factor
         steps.append(
-            Gap(index=i, from_name=names[i], to_name=names[i + 1], seconds=step_ns / NS_PER_SECOND)
+            Step(index=i, from_name=names[i], to_name=names[i + 1], seconds=step_ns / NS_PER_SECOND)
         )
     return steps
 
 
-def median_step_seconds(steps: List[Gap]) -> Optional[float]:
+def median_step_seconds(steps: List[Step]) -> Optional[float]:
     """Median time step in seconds, or None when there is no step.
 
     Why the median and not the mean: a few big gaps would pull the mean up;
@@ -107,17 +110,13 @@ def median_step_seconds(steps: List[Gap]) -> Optional[float]:
     return statistics.median(step.seconds for step in steps)
 
 
-def biggest_gaps(steps: List[Gap], count: int) -> List[Gap]:
+def biggest_gaps(steps: List[Step], count: int) -> List[Step]:
     """Return the `count` largest steps, biggest first (ties: earlier frame first).
 
     Why: a human only needs to look at the few worst gaps, not at all of them.
     """
     ordered = sorted(steps, key=lambda step: (-step.seconds, step.index))
     return ordered[:count]
-
-
-# How many of the largest gaps the report lists by default.
-DEFAULT_GAP_COUNT = 5
 
 
 @dataclass(frozen=True)
@@ -136,7 +135,7 @@ class SyncReport:
     complete_count: int
     missing_count: int
     median_step_s: Optional[float]
-    gaps: List[Gap]
+    gaps: List[Step]
     in_sync: bool
 
 
