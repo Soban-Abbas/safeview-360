@@ -24,3 +24,17 @@ def test_load_json_config_wrong_extension(tmp_path: Path):
     p.write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError):
         load_json_config(p)
+
+
+def test_load_json_config_invalid_json(tmp_path: Path):
+    p = tmp_path / "cfg.json"
+    p.write_text("{not valid json", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_json_config(p)
+
+
+def test_load_json_config_top_level_not_object(tmp_path: Path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps([1, 2, 3]), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_json_config(p)
