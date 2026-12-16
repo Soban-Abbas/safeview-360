@@ -19,6 +19,6 @@
 - Never load all frames into memory. Read one `FrameSet` at a time.
 
 ## Status and next task
-- Owner: unclaimed
+- Owner: Soban
 - Next task: A1
 - Notes / blockers: none

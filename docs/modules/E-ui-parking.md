@@ -27,6 +27,6 @@
 - Keep every screen usable on a 1366 x 768 laptop screen.
 
 ## Status and next task
-- Owner: unclaimed
+- Owner: Soban
 - Next task: E1
 - Notes / blockers: none

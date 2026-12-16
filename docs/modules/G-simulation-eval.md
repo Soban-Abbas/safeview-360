@@ -32,6 +32,6 @@ tables for the report. Blender is free; scripts run in Blender's Python.
 - Never commit renders. Commit only scripts, configs and the small results tables.
 
 ## Status and next task
-- Owner: unclaimed
+- Owner: Soban
 - Next task: G1
 - Notes / blockers: none

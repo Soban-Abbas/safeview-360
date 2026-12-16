@@ -33,6 +33,6 @@ It produces a `CalibrationFile`; everything else only reads that file.
 - Put the checkerboard size (squares, square length in meters) and marker layout in the calibration CLI help.
 
 ## Status and next task
-- Owner: unclaimed
+- Owner: Soban
 - Next task: B1
 - Notes / blockers: none
