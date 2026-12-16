@@ -14,7 +14,7 @@ the overlap so a tall object falls fully on one side.
 | ID | Task | Done when | Status |
 |---|---|---|---|
 | C1 | Per-camera ground warp into a common bird's-eye canvas (scale from config). Pixels outside a camera's view stay empty | Image of each camera placed correctly; test with synthetic calibration | DONE |
-| C2 | Fixed-seam stitch: a fixed seam angle per corner and a short blend | Full bird's-eye image from `data1`; compare by eye with the dataset `BEV` image | TODO |
+| C2 | Fixed-seam stitch: a fixed seam angle per corner and a short blend | Full bird's-eye image from `data1`; compare by eye with the dataset `BEV` image | DONE |
 | C3 | Car icon at the right size from `VehicleProfile`, scale bar, and pixel/meter helpers | Car size matches the profile | TODO |
 | C4 | Make the seam a parameter (angle inside the overlap per corner) and export the overlap region per corner | Test: changing the angle moves the seam | TODO |
 | C5 | Smart seam: take objects on the ground, choose the angle that keeps each object fully on one camera's side, with limits, smoothing and a small delay to avoid flicker | Works on a Blender scene with an object placed on a seam | TODO |
@@ -42,6 +42,28 @@ the overlap so a tall object falls fully on one side.
   pillars, other cars) are stretched outward. The fisheye black corners are not masked
   (B4 note), so they appear as dark wedges inside `valid`. Far from a camera one raw pixel
   covers a lot of ground, so the picture there is blurred.
-- Next task: C2 (fixed-seam stitch: a seam angle per corner and a short blend, using
-  `maps.valid`; compare with the dataset BEV).
+- C2 DONE (2026-12-16): `birdseye/seam_fixed.py` (`load_seam_config`, `camera_regions`) and
+  `birdseye/blend.py` (`build_stitch_weights` once per run, then `stitch(warped, weights)` per
+  frame). Seams come from `configs/seam_fixed.json`: per corner a start point `origin_m` (the
+  car corner) and `angle_deg` (from +X, counter-clockwise, must point outward between the two
+  car sides), plus `blend_width_m` (0 = hard cut). The 4 seams split the canvas into one region
+  per camera (under the car the regions meet at the centre of the corners). Each pixel takes its
+  colour from its region's camera; only in a band of `blend_width_m` centred on the seam are the
+  two neighbours mixed (linear). A camera never gets weight where `maps.valid` is False; if the
+  owner cannot see a pixel, the valid camera with the nearest region fills it, so there are no
+  black holes where any camera sees the ground. Default corners are the data1 car
+  (4.872 x 1.96 m), seams at 45 degrees, band 0.3 m.
+  Check: `scripts/show_birdseye_stitch.py` (stitch, stitch with seam lines, stitch | reference,
+  outside the repo). data1 frames 700 and 750 (car moving), canvas 95 px/m 1354 x 1632: same
+  slot lines, numbers and yellow lane line as the reference, lines continue across the seams.
+  Correlation with the reference near the car on each camera's own side (1.6 to 5 m from the
+  car outline, own region only): 0.98 to 0.99 for all 4 cameras, best shift 0 or 1 px
+  (C1 average of the cameras on the same pixels: 0.58 to 0.80).
+- Limits (C2): flat ground and no car body model as in C1, so tall things (pillars, other
+  cars) are stretched and can be cut or doubled at a seam (that is what C5 is for). The area
+  under the car is neither hidden nor drawn (it shows the car body, and a black hole where no
+  camera sees; C3 draws the car icon). The seams do not look at the picture. The car corners
+  are in the seam config, not yet taken from `VehicleProfile` (C3).
+- Next task: C3 (car icon from `VehicleProfile`, scale bar, pixel/meter helpers). It needs
+  `VehicleProfile` (task F1a in docs/modules/B-calibration.md, still TODO): do F1a first.
 - Notes / blockers: none
