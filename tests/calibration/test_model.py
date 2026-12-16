@@ -1,0 +1,57 @@
+"""Tests for calibration/model.py: CalibrationFile save, load and validate.
+
+All data here is small and fake. No dataset is needed.
+"""
+
+from pathlib import Path
+
+import numpy as np
+
+from safeview360.calibration.model import CalibrationFile, CameraCalibration
+from safeview360.core.types import CameraId
+
+
+def make_pose(yaw: float, x: float, y: float, z: float) -> np.ndarray:
+    """Build a valid 4x4 rigid transform: a rotation of `yaw` radians about Z plus a shift."""
+    c = np.cos(yaw)
+    s = np.sin(yaw)
+    T = np.eye(4)
+    T[:3, :3] = [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]]
+    T[:3, 3] = [x, y, z]
+    return T
+
+
+def make_camera(yaw: float = 0.3) -> CameraCalibration:
+    """A fake but valid fisheye camera."""
+    return CameraCalibration(
+        lens_model="fisheye",
+        K=np.array([[330.5, 0.0, 640.25], [0.0, 331.75, 480.5], [0.0, 0.0, 1.0]]),
+        D=np.array([0.08, -0.02, 0.003, -0.0005]),
+        image_size=(1280, 960),
+        T_vehicle_camera=make_pose(yaw, 0.1, 2.3, 0.65),
+    )
+
+
+def make_calibration() -> CalibrationFile:
+    """A fake but valid calibration with all four cameras (different poses)."""
+    cameras = {cam_id: make_camera(yaw=0.4 * i) for i, cam_id in enumerate(CameraId)}
+    return CalibrationFile(cameras=cameras, description="fake test calibration")
+
+
+def test_round_trip_save_load_gives_same_data(tmp_path: Path):
+    """Saving and loading again gives exactly the same numbers and fields."""
+    original = make_calibration()
+    path = tmp_path / "calib.json"
+    original.save(path)
+    loaded = CalibrationFile.load(path)
+
+    assert loaded.schema_version == original.schema_version
+    assert loaded.description == original.description
+    assert set(loaded.cameras) == set(original.cameras)
+    for cam_id, cam in original.cameras.items():
+        other = loaded.cameras[cam_id]
+        assert other.lens_model == cam.lens_model
+        assert other.image_size == cam.image_size
+        assert np.array_equal(other.K, cam.K)
+        assert np.array_equal(other.D, cam.D)
+        assert np.array_equal(other.T_vehicle_camera, cam.T_vehicle_camera)
