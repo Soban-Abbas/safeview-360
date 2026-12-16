@@ -32,8 +32,12 @@
   and `scripts/view_cameras.py` (space pause, q/Esc quit, a/d or arrows one frame when paused,
   `--root --config --scale --start --fps --step`). Added `ImageSequenceSource.frame_set_at(i)` so the
   viewer can step back while holding one FrameSet in memory.
-  Checked on `data1`: one frame read and drawn in about 0.11 s at `--scale 0.25` (640x526 window);
-  key handling tested with simulated key presses. Soban: please try the real window once.
+  Checked on `data1` without a window: one frame read and drawn in about 0.11 s at `--scale 0.25`
+  (640x526 image); key handling tested with simulated key presses; `--fps` is an upper limit
+  (about 7-8 fps on Soban's laptop instead of 10).
+  NOT yet checked: the real window (pause, stepping, quit, closing with X). Soban checks this
+  before merging PR #10, then replaces this line with the result.
+- Later (from the PR #10 review): move `NS_PER_SECOND` from `io/sync_check.py` to `core/`.
 - Module A Phase 1 tasks (A1, A2, A6) are done. Next task: B1 in `docs/modules/`, following the
   Phase 1 order in `docs/PLAN.md`. A3, A4, A5 stay TODO for later phases.
 - Notes / blockers: the 13-digit file-name number is likely nanoseconds, not confirmed (see `docs/DATASET.md`);
