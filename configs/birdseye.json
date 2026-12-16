@@ -1,0 +1,6 @@
+{
+  "_note": "Bird's-eye canvas (module C, birdseye/canvas.py). Vehicle frame: X right, Y forward, origin on the ground at the car centre, meters. The image is 'forward up'. Size = range x pixels_per_meter = 700 x 850 pixels with these values; lower pixels_per_meter for --dev on the 4 GB laptop.",
+  "pixels_per_meter": 50,
+  "x_range_m": [-7.0, 7.0],
+  "y_range_m": [-8.5, 8.5]
+}
