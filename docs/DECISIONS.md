@@ -21,3 +21,5 @@ Agents: when the team decides something that changes the plan, add it here.
 | 2026-12-16 | Only Soban is coding for now; Soban owns all modules | Team situation | Soban |
 | 2026-12-16 | Configs are JSON only (`core/config.py`); YAML can be added later if needed | Avoids an extra dependency | Soban |
 | 2026-12-16 | Calibration file: JSON, schema_version 1; camera frame is OpenCV (x right, y down, z forward); `T_vehicle_camera` maps camera points into the vehicle frame | One fixed convention for importers (B2) and projection (B4) | Soban (B1) |
+| 2026-12-16 | Camera convention confirmed by the dataset: AVM-SLAM `Extrinsics` are camera-from-vehicle in meters, lens is OpenCV fisheye, dataset vehicle frame = ours (origin on the ground at the car centre); the importer inverts to `T_vehicle_camera` | Checked by `scripts/investigate_stitch.py` (our BEV matches the reference BEV, score 0.90) | Soban (B2) |
+| 2026-12-16 | `data1` contains painted parking slots, so F6 (guide lines) and F8 (parking space) can also be tested on real data | Seen in the reference BEV (around frame 700); corrects the earlier note in docs/DATASET.md | Soban (B2) |
