@@ -168,3 +168,20 @@ def test_bad_image_size_is_an_error():
     calib.cameras[CameraId.FRONT].image_size = (1280, 0)
     with pytest.raises(CalibrationError, match="image_size values must be positive"):
         calib.validate()
+
+
+def test_save_refuses_invalid_calibration(tmp_path: Path):
+    """save() validates first, so a broken calibration never reaches the disk."""
+    calib = make_calibration()
+    calib.cameras[CameraId.FRONT].K[0, 0] = 0.0
+    path = tmp_path / "calib.json"
+    with pytest.raises(CalibrationError):
+        calib.save(path)
+    assert not path.exists()
+
+
+def test_saved_file_has_one_matrix_row_per_line(tmp_path: Path):
+    """In the saved text, the last row of T is on one line (readable by a human)."""
+    path = tmp_path / "calib.json"
+    make_calibration().save(path)
+    assert "[0.0, 0.0, 0.0, 1.0]" in path.read_text(encoding="utf-8")
