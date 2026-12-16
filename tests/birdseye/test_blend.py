@@ -123,3 +123,26 @@ def test_bad_weight_inputs_give_clear_errors():
         build_stitch_weights(halves(), all_valid(), -1.0, SCALE)
     with pytest.raises(ValueError, match="size"):
         build_stitch_weights(halves(), {A: np.ones((2, 2), bool)}, 0.4, SCALE)
+
+
+def test_fallback_picks_the_nearest_valid_region_of_three():
+    """Three regions: L = columns 0..9, F = 10..29, R = 30..39; F is blind in columns 15..24.
+
+    Band 0.4 m = 4 px, so L and R reach only 2 px into F (columns 10..11 and 28..29): the
+    blind strip gets no blend weight and needs the fallback. Signed distance (pixels) of
+    column c in F: to L's region -(c - 9.5), to R's region -(29.5 - c). L is nearer when
+    c - 9.5 < 29.5 - c, i.e. c <= 19: columns 15..19 go to L, 20..24 go to R.
+    """
+    left, front, right = CameraId.LEFT, CameraId.FRONT, CameraId.RIGHT
+    regions = {camera_id: np.zeros((HEIGHT, WIDTH), bool) for camera_id in (left, front, right)}
+    regions[left][:, :10] = True
+    regions[front][:, 10:30] = True
+    regions[right][:, 30:] = True
+    valid = {camera_id: np.ones((HEIGHT, WIDTH), bool) for camera_id in regions}
+    valid[front][:, 15:25] = False
+    weights = build_stitch_weights(regions, valid, 0.4, SCALE)
+    assert (weights[front][:, 15:25] == 0).all()
+    assert (weights[left][:, 15:20] == 1).all() and (weights[right][:, 15:20] == 0).all()
+    assert (weights[right][:, 20:25] == 1).all() and (weights[left][:, 20:25] == 0).all()
+    assert (weights[front][:, 12:15] == 1).all() and (weights[front][:, 25:28] == 1).all()
+    np.testing.assert_allclose(sum(weights.values()), 1.0, atol=1e-6)
