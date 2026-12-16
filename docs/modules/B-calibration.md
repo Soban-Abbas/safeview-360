@@ -46,6 +46,20 @@ A JSON file; numbers are plain lists (one matrix row per line). `load()` and `sa
 Camera frame is the OpenCV one: x right, y down, z forward (viewing direction).
 Vehicle frame: see `docs/ARCHITECTURE.md` (X right, Y forward, Z up, origin on the ground at the car centre).
 
+**Worked example (check by hand), front camera of `configs/calibration_example.json`:**
+```
+T_vehicle_camera = [[1,  0, 0, 0.0],      R = first 3x3, t = last column = (0, 2.3, 0.6)
+                    [0,  0, 1, 2.3],
+                    [0, -1, 0, 0.6],
+                    [0,  0, 0, 1  ]]
+```
+- The columns of R are the camera axes written in the vehicle frame:
+  x_cam -> (1, 0, 0) (right), y_cam -> (0, 0, -1) (down), z_cam -> (0, 1, 0) (forward).
+  So the camera looks forward, level with the ground.
+- t is the camera position: 2.3 m in front of the car centre, 0.6 m above the ground.
+- A point 1 m in front of the lens, `p_cam = (0, 0, 1)`:
+  `p_vehicle = R @ p_cam + t = (0, 1, 0) + (0, 2.3, 0.6) = (0, 3.3, 0.6)`.
+
 ## Notes
 - Do not claim real-camera calibration was tested unless it was. B9 uses virtual cameras.
 - Put the checkerboard size (squares, square length in meters) and marker layout in the calibration CLI help.

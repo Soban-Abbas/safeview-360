@@ -7,9 +7,11 @@ import json
 from pathlib import Path
 from typing import Any, Dict
 
+import numpy as np
 import pytest
 
 from safeview360.calibration.model import CalibrationError, CalibrationFile
+from safeview360.core.types import CameraId
 
 
 def fake_camera_entry() -> Dict[str, Any]:
@@ -158,3 +160,13 @@ def test_load_image_size_float(tmp_path: Path):
     data["cameras"]["front"]["image_size"] = [1280.0, 960]
     with pytest.raises(CalibrationError, match="positive whole numbers"):
         CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_worked_example_in_docs_is_correct():
+    """The worked example in docs/modules/B-calibration.md: the example front camera maps
+    p_cam = (0, 0, 1), one meter in front of the lens, to p_vehicle = (0, 3.3, 0.6)."""
+    repo_root = Path(__file__).resolve().parents[2]
+    calib = CalibrationFile.load(repo_root / "configs" / "calibration_example.json")
+    T = calib.cameras[CameraId.FRONT].T_vehicle_camera
+    p_vehicle = T @ np.array([0.0, 0.0, 1.0, 1.0])
+    assert np.allclose(p_vehicle[:3], [0.0, 3.3, 0.6])
