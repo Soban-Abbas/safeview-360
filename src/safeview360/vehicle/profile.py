@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from safeview360.core.config import load_json_config
 from safeview360.vehicle.validation import (
@@ -114,6 +114,41 @@ class VehicleProfile:
             self.length_m, self.front_overhang_m, self.wheelbase_m, self.rear_overhang_m
         )
         check_track_width(self.track_width_m, self.width_m)
+
+    def footprint_corners_m(self) -> List[Tuple[float, float]]:
+        """Return the 4 corners of the car seen from above, (x, y) in the vehicle frame.
+
+        Order: front-left, front-right, rear-right, rear-left (clockwise seen from above).
+        The origin is the centre of the footprint, so the corners are simply plus/minus
+        half the width (x) and half the length (y).
+
+        Why: the car icon (C3), the distance to the car rectangle (D2) and the rear bumper
+        line for the guide lines (E6) all need the same rectangle. Writing it once here
+        keeps the origin convention in one place.
+        """
+
+        half_w = self.width_m / 2.0
+        half_l = self.length_m / 2.0
+        return [(-half_w, half_l), (half_w, half_l), (half_w, -half_l), (-half_w, -half_l)]
+
+    def front_axle_y_m(self) -> float:
+        """Return the Y position (meters) of the front axle centre in the vehicle frame.
+
+        Front bumper is at +length/2; the axle is front_overhang_m behind it.
+        Why: the origin is the middle of the LENGTH, not of the wheelbase (they differ
+        when the overhangs differ), so callers must not assume the axles are symmetric.
+        """
+
+        return self.length_m / 2.0 - self.front_overhang_m
+
+    def rear_axle_y_m(self) -> float:
+        """Return the Y position (meters) of the rear axle centre in the vehicle frame.
+
+        Rear bumper is at -length/2; the axle is rear_overhang_m in front of it.
+        Why: same as front_axle_y_m (used for drawing wheels and for guide lines).
+        """
+
+        return -self.length_m / 2.0 + self.rear_overhang_m
 
     def to_dict(self) -> Dict[str, Any]:
         """Return the profile as a plain dict in the file's key order.
