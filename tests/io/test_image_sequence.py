@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from safeview360.core.types import CameraId
-from safeview360.io.image_sequence import ImageSequenceSource
+from safeview360.io.image_sequence import ImageSequenceSource, index_camera_folders
 from safeview360.io.image_sequence_config import ImageSequenceConfig
 
 # Tiny fake image size: width 6, height 4 pixels.
@@ -117,3 +117,17 @@ def test_from_config_file(tmp_path):
     config_path.write_text(json.dumps({"camera_folders": {"Cam0": "back", "Cam1": "right"}}))
     source = ImageSequenceSource.from_config_file(tmp_path, config_path)
     assert source.camera_ids == [CameraId.BACK, CameraId.RIGHT]
+
+
+def test_index_camera_folders_uses_names_only(tmp_path):
+    """Empty placeholder files are enough: the index never opens an image."""
+    for folder, names in {"Cam0": ["1", "2"], "Cam1": ["2", "3"]}.items():
+        image_folder = tmp_path / folder / "Data" / "Image"
+        image_folder.mkdir(parents=True)
+        for name in names:
+            (image_folder / f"{name}.jpg").write_bytes(b"")
+
+    index = index_camera_folders(tmp_path, ImageSequenceConfig(camera_folders=MAPPING))
+
+    assert index.names == ["2"]
+    assert index.missing == {"1": [CameraId.FRONT], "3": [CameraId.LEFT]}
