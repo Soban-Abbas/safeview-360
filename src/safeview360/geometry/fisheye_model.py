@@ -14,6 +14,9 @@ The model, in plain words:
 
 from __future__ import annotations
 
+from functools import lru_cache
+from typing import Tuple
+
 import numpy as np
 
 # Step (radians) of the table used to find the lens limit and to invert the formula.
@@ -53,6 +56,16 @@ def max_valid_angle(D: np.ndarray) -> float:
     are treated as "not seen".
     """
     D = np.asarray(D, dtype=np.float64).reshape(-1)
+    return _max_valid_angle_cached(tuple(float(value) for value in D))
+
+
+@lru_cache(maxsize=64)
+def _max_valid_angle_cached(D: Tuple[float, ...]) -> float:
+    """max_valid_angle for one D, cached.
+
+    Why: the table has about 3100 angles and is the same for every call with the same lens,
+    so it is built once per camera instead of once per projection call.
+    """
     angles = np.arange(0.0, np.pi, ANGLE_TABLE_STEP_RAD)
     slope = _distorted_angle_slope(angles, D)
     not_growing = np.flatnonzero(slope < MIN_LENS_SLOPE)
