@@ -1,0 +1,100 @@
+"""Checks used by CalibrationFile.validate().
+
+Each function checks ONE thing and raises CalibrationError with a message that says which
+camera and which field is wrong, so a person can fix the JSON file by hand.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from safeview360.calibration.model import (
+    LENS_FISHEYE,
+    LENS_MODELS,
+    LENS_PINHOLE,
+    CalibrationError,
+    CameraCalibration,
+)
+
+# Allowed number of distortion coefficients per lens model.
+# Fisheye (cv2.fisheye): always 4. Pinhole (cv2.calibrateCamera): OpenCV accepts 4, 5, 8, 12 or 14.
+DISTORTION_LENGTHS = {
+    LENS_FISHEYE: (4,),
+    LENS_PINHOLE: (4, 5, 8, 12, 14),
+}
+
+# |det(K)| below this (pixels^2) counts as "not invertible". Real K has det = fx * fy,
+# which is many thousands, so this only catches broken matrices.
+MIN_ABS_DET_K = 1e-9
+
+
+def check_lens_model(name: str, cam: CameraCalibration) -> None:
+    """Check that lens_model is one we support ("fisheye" or "pinhole").
+
+    Inputs: name = camera name for the error message, cam = the camera calibration.
+    Why: the lens model decides which OpenCV functions are used later.
+    """
+
+    if cam.lens_model not in LENS_MODELS:
+        raise CalibrationError(
+            f'Camera "{name}": unknown lens_model "{cam.lens_model}". Allowed: {list(LENS_MODELS)}'
+        )
+
+
+def check_image_size(name: str, cam: CameraCalibration) -> None:
+    """Check that image_size is two positive whole numbers (width, height) in pixels.
+
+    Why: K only makes sense for one image size; a wrong size gives a wrong projection.
+    """
+
+    size = cam.image_size
+    if len(size) != 2:
+        raise CalibrationError(f'Camera "{name}": image_size must be [width, height], got {size}')
+    for value in size:
+        # bool is a subclass of int in Python, so reject it explicitly.
+        if not isinstance(value, (int, np.integer)) or isinstance(value, bool) or value <= 0:
+            raise CalibrationError(
+                f'Camera "{name}": image_size values must be positive whole numbers, got {size}'
+            )
+
+
+def check_intrinsics(name: str, cam: CameraCalibration) -> None:
+    """Check K: shape 3x3, finite numbers, positive focal lengths, invertible.
+
+    Why: projection divides by fx and fy and uses the inverse of K. A bad K would give
+    NaN or nonsense later, far away from the real mistake.
+    """
+
+    K = np.asarray(cam.K, dtype=float)
+    if K.shape != (3, 3):
+        raise CalibrationError(f'Camera "{name}": K must be 3x3, got shape {K.shape}')
+    if not np.all(np.isfinite(K)):
+        raise CalibrationError(f'Camera "{name}": K contains NaN or infinite values')
+    fx = K[0, 0]
+    fy = K[1, 1]
+    if fx <= 0 or fy <= 0:
+        raise CalibrationError(
+            f'Camera "{name}": focal lengths in K must be positive, got fx={fx}, fy={fy}'
+        )
+    if abs(np.linalg.det(K)) < MIN_ABS_DET_K:
+        raise CalibrationError(f'Camera "{name}": K is not invertible (determinant is 0)')
+
+
+def check_distortion(name: str, cam: CameraCalibration) -> None:
+    """Check D: a flat list of finite numbers with a length allowed for the lens model.
+
+    Why: OpenCV fails with an unclear error (or silently wrong result) for a wrong length.
+    Call check_lens_model first, so the lens model is known to be valid here.
+    """
+
+    D = np.asarray(cam.D, dtype=float)
+    if D.ndim != 1:
+        raise CalibrationError(f'Camera "{name}": D must be a flat list, got shape {D.shape}')
+    allowed = DISTORTION_LENGTHS[cam.lens_model]
+    if len(D) not in allowed:
+        raise CalibrationError(
+            f'Camera "{name}": lens_model "{cam.lens_model}" needs a D with length '
+            f"{' or '.join(str(n) for n in allowed)}, got length {len(D)}"
+        )
+    if not np.all(np.isfinite(D)):
+        raise CalibrationError(f'Camera "{name}": D contains NaN or infinite values')
