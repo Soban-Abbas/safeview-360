@@ -17,7 +17,7 @@ It produces a `CalibrationFile`; everything else only reads that file.
 | ID | Task | Done when | Status |
 |---|---|---|---|
 | B1 | `CalibrationFile` schema (see ARCHITECTURE), `load`, `save`, `validate`, schema version | Round-trip test; validation errors are clear | DONE |
-| B2 | AVM-SLAM importer: `stitch.json` -> `CalibrationFile`. FIRST resolve the open questions in `docs/DATASET.md` by code (undistort test, camera positions). Document the answers | Test: front camera is in front of the car, left is on the left, etc. | TODO |
+| B2 | AVM-SLAM importer: `stitch.json` -> `CalibrationFile`. FIRST resolve the open questions in `docs/DATASET.md` by code (undistort test, camera positions). Document the answers | Test: front camera is in front of the car, left is on the left, etc. | DONE |
 | B3 | Undistort helper + `scripts/show_undistort.py` to see the result on a dataset frame | Straight lines look straight (checked by eye, noted in PR) | TODO |
 | B4 | `GroundProjector`: pixel to ground (meters) and back, per camera, from a `CalibrationFile` | Round-trip error test; works for fisheye and pinhole | TODO |
 | B5 | Intrinsic calibration from checkerboard images (fisheye and pinhole option), with a clear error if too few good images | Test with synthetic checkerboard images | TODO |
@@ -68,5 +68,11 @@ T_vehicle_camera = [[1,  0, 0, 0.0],      R = first 3x3, t = last column = (0, 2
 - Owner: Soban
 - B1 DONE (2026-12-16): `CalibrationFile` in `calibration/model.py`, checks in `calibration/validation.py`,
   per-camera dataclass in `calibration/camera.py`, example `configs/calibration_example.json`.
-- Next task: B2 (AVM-SLAM importer). It must write a `CalibrationFile` in the conventions above.
-- Notes / blockers: none
+- B2 DONE (2026-12-16): `calibration/importers/avm_slam.py` (`import_stitch_json(path)` returns a
+  `CalibrationFile`; it inverts the camera-from-vehicle Extrinsics). Answers and evidence in
+  `docs/DATASET.md`; checked with `scripts/investigate_stitch.py` (our BEV matches the dataset BEV).
+- Next task: B3 (undistort helper + `scripts/show_undistort.py`). Use the imported calibration
+  (fisheye, K = oriIntrinsics); `scripts/investigate_stitch_images.py` already shows that
+  `cv2.fisheye.initUndistortRectifyMap` gives straight lines.
+- Notes / blockers: skewingH/W, extendRange and Intrinsics fx=100 of stitch.json are still
+  VERIFY but not needed. B4 can reuse the fisheye projection idea in `investigate_stitch_images.py`.
