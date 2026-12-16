@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from safeview360.calibration.model import (
+from safeview360.calibration.camera import (
     LENS_FISHEYE,
     LENS_MODELS,
     LENS_PINHOLE,

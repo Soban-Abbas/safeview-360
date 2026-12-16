@@ -1,8 +1,7 @@
-"""CalibrationFile: our own camera calibration format (schema, load, save, validate).
+"""Calibration of one camera (CameraCalibration) and the shared CalibrationError.
 
-Every other module reads camera calibration ONLY through this file format, so the system works
-for any car and any 4 cameras. Importers (calibration/importers/) and our calibration tool
-write it. The file is JSON with plain number lists so a human can read and edit it.
+Kept apart from model.py so that validation.py can use these names without a circular import
+(model.py uses validation.py). Other modules should import them from calibration.model.
 """
 
 from __future__ import annotations
