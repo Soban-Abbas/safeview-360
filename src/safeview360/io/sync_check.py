@@ -167,3 +167,46 @@ def build_sync_report(
         gaps=biggest_gaps(steps, gap_count),
         in_sync=in_sync,
     )
+
+
+def format_sync_report(report: SyncReport) -> List[str]:
+    """Turn a SyncReport into short lines of text for the terminal.
+
+    Output:
+    - list of lines (the caller prints them). The last line always says clearly
+      whether all cameras are in sync.
+
+    Why a list of lines and not print(): easy to test, and the caller decides where it goes.
+    """
+    lines: List[str] = ["Cameras:"]
+    for cam in report.cameras:
+        lines.append(
+            f"  {cam.camera.value:<5}: {cam.frame_count} frames, "
+            f"first {cam.first_name}, last {cam.last_name}"
+        )
+    lines.append(f"Names missing in some camera: {report.missing_count}")
+    lines.append(f"Complete frames (in every camera): {report.complete_count}")
+
+    if report.median_step_s is None:
+        lines.append("Median time step: n/a (fewer than 2 complete frames)")
+    else:
+        lines.append(f"Median time step: {report.median_step_s:.3f} s")
+
+    if report.gaps:
+        lines.append("Biggest gaps (frame index -> next frame index):")
+        for gap in report.gaps:
+            lines.append(
+                f"  frame {gap.index} -> {gap.index + 1}: {gap.seconds:.3f} s "
+                f"(names {gap.from_name} -> {gap.to_name})"
+            )
+
+    if report.in_sync:
+        lines.append("RESULT: IN SYNC - every camera has exactly the same file names.")
+    elif report.complete_count == 0:
+        lines.append("RESULT: NOT IN SYNC - no file name is present in every camera.")
+    else:
+        lines.append(
+            f"RESULT: NOT IN SYNC - {report.missing_count} file names are missing "
+            "in some camera (those moments are skipped)."
+        )
+    return lines
