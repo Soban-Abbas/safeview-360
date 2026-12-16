@@ -28,6 +28,24 @@ It produces a `CalibrationFile`; everything else only reads that file.
 | F1a | `VehicleProfile` schema, loader, `configs/vehicles/` with 5 to 10 presets (public official dimensions only; write the source in a comment) and a "custom" builder | Tests; values in meters | TODO |
 | F1b | Suggested camera mount positions per profile used as the initial guess for extrinsic calibration | Calibration converges from the guess in the Blender test | TODO |
 
+## Calibration file format (B1)
+Code: `calibration/model.py` (`CalibrationFile`). Example with fake values: `configs/calibration_example.json`.
+A JSON file; numbers are plain lists (one matrix row per line). `load()` and `save()` both run `validate()`.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `schema_version` | whole number | File format version. Supported: `1` |
+| `description` | text (optional) | Free note for humans, e.g. where the numbers came from |
+| `cameras` | object | One entry per camera: `front`, `back`, `left`, `right` (all four required) |
+| `cameras.<name>.lens_model` | `"fisheye"` or `"pinhole"` | OpenCV lens model |
+| `cameras.<name>.image_size` | `[width, height]` | Pixels; the size K belongs to |
+| `cameras.<name>.K` | 3x3 list | Intrinsics in pixels `[[fx,0,cx],[0,fy,cy],[0,0,1]]`; fx, fy > 0, invertible |
+| `cameras.<name>.D` | list | Distortion. Fisheye: exactly 4. Pinhole: 4, 5, 8, 12 or 14 |
+| `cameras.<name>.T_vehicle_camera` | 4x4 list | Rigid transform camera -> vehicle frame (meters): `p_vehicle = T @ p_camera`. Rotation orthonormal with det +1, last row `0 0 0 1` |
+
+Camera frame is the OpenCV one: x right, y down, z forward (viewing direction).
+Vehicle frame: see `docs/ARCHITECTURE.md` (X right, Y forward, Z up, origin on the ground at the car centre).
+
 ## Notes
 - Do not claim real-camera calibration was tested unless it was. B9 uses virtual cameras.
 - Put the checkerboard size (squares, square length in meters) and marker layout in the calibration CLI help.
