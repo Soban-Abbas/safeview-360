@@ -80,16 +80,20 @@ T_vehicle_camera = [[1,  0, 0, 0.0],      R = first 3x3, t = last column = (0, 2
 - B4 DONE (2026-12-16): `geometry/ground_projection.py` (`GroundProjector(calibration)`:
   `pixel_to_ground` / `ground_to_pixel` for one point, returning None when there is no answer;
   `pixels_to_ground` / `ground_to_pixels` for arrays, NaN rows). Lens math in `geometry/lens.py`
-  (pinhole: OpenCV) and `geometry/fisheye_model.py` (our own fisheye formula, same as OpenCV, but
-  it also works past 90 degrees off-axis, up to the lens limit, about 116 degrees for data1).
-  None/NaN for: pixel above the horizon, pixel outside the image or the fisheye circle,
-  ground point behind the camera or beyond the lens limit, and (by default) outside the image
-  (`allow_outside_image=True` keeps it, for drawing lines). Round trip on data1 calibration:
-  error about 1e-12 m. Check by eye: `scripts/show_ground_points.py` draws a 1 m ground grid
+  (pinhole: OpenCV, plus `geometry/pinhole_model.py` for where its distortion folds back) and
+  `geometry/fisheye_model.py` (our own fisheye formula, same as OpenCV, but it also works past
+  90 degrees off-axis, up to the lens formula limit, about 116 degrees for data1).
+  None/NaN for: pixel above the horizon, pixel outside the image or beyond the lens formula
+  limit, ground point behind the camera or beyond the lens formula limit, and (by default)
+  outside the image (`allow_outside_image=True` keeps it, for drawing lines). Round trip on
+  data1 calibration: error about 1e-12 m. Check by eye: `scripts/show_ground_points.py` draws a 1 m ground grid
   and labelled points on raw frames (outside the repo). On data1 frame 700 the grid lies on
   the floor and follows the parking-slot lines.
 - Next task: B5 (intrinsic calibration from checkerboard images; needs test images from G2,
   or synthetic checkerboards for the unit tests).
 - Notes / blockers: the ground is assumed flat (Z = 0); the car body is not modelled, so
-  ground points hidden behind the car body still get a pixel (on the body). skewingH/W,
-  extendRange and Intrinsics fx=100 of stitch.json are still VERIFY but not needed.
+  ground points hidden behind the car body still get a pixel (on the body). The visible
+  fisheye image circle is not modelled either: on data1 the lens formula limit lies outside
+  it, so pixels in the black corner area still get a ground point (a mask is not in PLAN.md).
+  Very far ground points (rays just below the horizon) are returned; callers limit distance.
+  skewingH/W, extendRange and Intrinsics fx=100 of stitch.json are still VERIFY but not needed.

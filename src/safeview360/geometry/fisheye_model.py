@@ -88,8 +88,9 @@ def project_fisheye(rays: np.ndarray, K: np.ndarray, D: np.ndarray) -> np.ndarra
 def unproject_fisheye(pixels: np.ndarray, K: np.ndarray, D: np.ndarray) -> np.ndarray:
     """Turn raw fisheye pixels (N, 2) into unit-length viewing rays (N, 3) in the camera frame.
 
-    Rows are NaN for pixels farther from the centre than the lens limit (the black area
-    outside the fisheye circle, where no ray exists).
+    Rows are NaN for pixels beyond the lens formula limit (farther from the centre than the
+    pixel radius at max_valid_angle). Note: the visible image circle can be smaller than that
+    limit, so a pixel in the black corner area may still get a ray.
 
     How: undo K to get (xd, yd); its length is theta_d. Find theta with theta_d(theta) by
     a table lookup, refine with Newton steps, then build the ray from theta and the direction.

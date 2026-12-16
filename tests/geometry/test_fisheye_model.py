@@ -66,7 +66,7 @@ def test_ray_beyond_the_lens_limit_is_nan():
     assert np.all(np.isnan(pixels))
 
 
-def test_pixel_outside_the_fisheye_circle_is_nan():
-    """A pixel far outside the lens circle has no ray: NaN instead of a wrong direction."""
+def test_pixel_beyond_the_lens_formula_limit_is_nan():
+    """A pixel beyond the lens formula limit has no ray: NaN instead of a wrong direction."""
     rays = unproject_fisheye([[79.5 + 500.0, 59.5]], K, D)
     assert np.all(np.isnan(rays))
