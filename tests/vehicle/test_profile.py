@@ -156,3 +156,12 @@ def test_axle_positions_with_unequal_overhangs():
     assert profile.rear_axle_y_m() == pytest.approx(-1.2)
     # The axles are exactly one wheelbase apart.
     assert profile.front_axle_y_m() - profile.rear_axle_y_m() == pytest.approx(2.0)
+
+
+def test_shipped_example_profiles_load():
+    """Every profile in configs/vehicles/ is valid (catches a broken file before a run)."""
+    folder = Path(__file__).resolve().parents[2] / "configs" / "vehicles"
+    paths = sorted(folder.glob("*.json"))
+    assert paths, "configs/vehicles/ should hold at least one example profile"
+    for path in paths:
+        VehicleProfile.load(path)
