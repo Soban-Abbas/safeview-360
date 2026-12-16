@@ -17,7 +17,7 @@ import numpy as np
 from safeview360.core.config import load_json_config
 from safeview360.core.types import CameraId, FrameSet
 from safeview360.io.base import FrameSource
-from safeview360.io.frame_index import build_frame_index, list_image_names
+from safeview360.io.frame_index import FrameIndex, build_frame_index, list_image_names
 from safeview360.io.image_sequence_config import ImageSequenceConfig, parse_image_sequence_config
 
 logger = logging.getLogger(__name__)
@@ -37,6 +37,27 @@ def read_image(path: Path) -> np.ndarray:
     if image is None:
         raise IOError(f"Could not read image: {path}")
     return image
+
+
+def index_camera_folders(root: str | Path, config: ImageSequenceConfig) -> FrameIndex:
+    """List the image names in every camera folder and match them (no image is opened).
+
+    Inputs:
+    - root: dataset folder, for example data/avm_slam/data1.
+    - config: which folder is which camera, image subfolder and extensions.
+
+    Output:
+    - FrameIndex (complete names, paths per camera, names missing somewhere).
+
+    Why a separate function: ImageSequenceSource and the sync check (sync_check.py)
+    both need the same scan; keeping it here means it is written only once.
+    """
+    root = Path(root)
+    paths = {}
+    for folder_name, camera_id in config.camera_folders.items():
+        folder = root / folder_name / config.image_subfolder
+        paths[camera_id] = list_image_names(folder, config.image_extensions)
+    return build_frame_index(paths)
 
 
 class ImageSequenceSource(FrameSource):
@@ -60,11 +81,7 @@ class ImageSequenceSource(FrameSource):
         self._root = Path(root)
         self._config = config
 
-        paths = {}
-        for folder_name, camera_id in config.camera_folders.items():
-            folder = self._root / folder_name / config.image_subfolder
-            paths[camera_id] = list_image_names(folder, config.image_extensions)
-        self._index = build_frame_index(paths)
+        self._index = index_camera_folders(self._root, config)
 
         if self._index.missing:
             shown = list(self._index.missing)[:MAX_MISSING_NAMES_IN_LOG]
