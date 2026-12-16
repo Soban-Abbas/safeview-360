@@ -48,6 +48,13 @@ def test_list_rejects_same_name_with_two_extensions(tmp_path):
         list_image_names(tmp_path, [".jpg", ".png"])
 
 
+def test_list_rejects_same_number_with_leading_zero(tmp_path):
+    """1.jpg and 01.jpg are the same number, so the same timestamp: ambiguous."""
+    _touch(tmp_path, "1.jpg", "01.jpg")
+    with pytest.raises(ValueError, match="same number"):
+        list_image_names(tmp_path, [".jpg"])
+
+
 def test_list_missing_folder_is_an_error(tmp_path):
     """A wrong path must give a clear error, not an empty result."""
     with pytest.raises(FileNotFoundError):

@@ -47,7 +47,8 @@ def list_image_names(folder: Path, extensions: Iterable[str]) -> Dict[str, Path]
     - dict: file name without extension -> full path.
 
     Why: names must be whole numbers (we sort by them and turn them into timestamps),
-    and two files with the same name (a.jpg and a.png) would be ambiguous. Both are errors.
+    and two files with the same name (1.jpg and 1.png) or the same number (1.jpg and 01.jpg)
+    would be ambiguous (same timestamp). All of these are errors.
     """
 
     if not folder.is_dir():
@@ -55,6 +56,7 @@ def list_image_names(folder: Path, extensions: Iterable[str]) -> Dict[str, Path]
 
     allowed = {ext.lower() for ext in extensions}
     images: Dict[str, Path] = {}
+    name_of_number: Dict[int, str] = {}  # number -> first name seen with that number
     for path in folder.iterdir():
         if not path.is_file() or path.suffix.lower() not in allowed:
             continue
@@ -64,6 +66,12 @@ def list_image_names(folder: Path, extensions: Iterable[str]) -> Dict[str, Path]
             raise ValueError(f"Image file name is not a whole number: {path}")
         if name in images:
             raise ValueError(f"Two images with the same name in {folder}: {name}")
+        number = int(name)
+        if number in name_of_number:
+            raise ValueError(
+                f"Two images with the same number in {folder}: {name_of_number[number]} and {name}"
+            )
+        name_of_number[number] = name
         images[name] = path
     return images
 
