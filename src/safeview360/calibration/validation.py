@@ -6,6 +6,8 @@ camera and which field is wrong, so a person can fix the JSON file by hand.
 
 from __future__ import annotations
 
+from typing import Dict, Iterable
+
 import numpy as np
 
 from safeview360.calibration.camera import (
@@ -15,6 +17,10 @@ from safeview360.calibration.camera import (
     CalibrationError,
     CameraCalibration,
 )
+from safeview360.core.types import CameraId
+
+# Schema versions this code can read. Add a number here only together with code that reads it.
+SUPPORTED_SCHEMA_VERSIONS = (1,)
 
 # Allowed number of distortion coefficients per lens model.
 # Fisheye (cv2.fisheye): always 4. Pinhole (cv2.calibrateCamera): OpenCV accepts 4, 5, 8, 12 or 14.
@@ -139,3 +145,48 @@ def check_pose(name: str, cam: CameraCalibration) -> None:
             f'Camera "{name}": rotation part of T_vehicle_camera is a mirror (det(R) = -1), '
             "it must be a proper rotation (det(R) = +1)"
         )
+
+
+def check_camera(name: str, cam: CameraCalibration) -> None:
+    """Run every check for ONE camera, in a fixed order.
+
+    Why: the lens model must be checked before D (the allowed D length depends on it).
+    """
+
+    check_lens_model(name, cam)
+    check_image_size(name, cam)
+    check_intrinsics(name, cam)
+    check_distortion(name, cam)
+    check_pose(name, cam)
+
+
+def check_schema_version(version: object) -> None:
+    """Check that the file's schema_version is one this code can read.
+
+    Why: if the format changes later, an old program must refuse a new file clearly
+    instead of reading it wrongly.
+    """
+
+    # bool is a subclass of int in Python, so reject it explicitly.
+    if not isinstance(version, int) or isinstance(version, bool):
+        raise CalibrationError(f"schema_version must be a whole number, got {version!r}")
+    if version not in SUPPORTED_SCHEMA_VERSIONS:
+        raise CalibrationError(
+            f"Unsupported schema_version {version}. "
+            f"Supported: {list(SUPPORTED_SCHEMA_VERSIONS)}"
+        )
+
+
+def check_cameras_present(
+    cameras: Dict[CameraId, CameraCalibration], required: Iterable[CameraId]
+) -> None:
+    """Check that every required camera has a calibration.
+
+    Inputs: cameras = calibrations by CameraId, required = the cameras that must be there.
+    Why: the bird's-eye view needs all 4 cameras; a missing one should fail at load time,
+    not in the middle of building the view.
+    """
+
+    missing = [cam_id.value for cam_id in required if cam_id not in cameras]
+    if missing:
+        raise CalibrationError(f"Calibration is missing camera(s): {missing}")
