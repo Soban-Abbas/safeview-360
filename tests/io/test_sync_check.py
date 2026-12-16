@@ -121,7 +121,7 @@ def test_format_says_not_in_sync_with_missing_count():
     """The last line must say NOT IN SYNC and how many names are missing."""
     index = _fake_index({CameraId.FRONT: STEP_NAMES, CameraId.BACK: STEP_NAMES[:-1]})
     last_line = format_sync_report(build_sync_report(index, 1))[-1]
-    assert last_line.startswith("RESULT: NOT IN SYNC - 1 file names")
+    assert last_line.startswith("RESULT: NOT IN SYNC - 1 file name(s) are missing")
 
 
 def test_format_handles_no_complete_frame():

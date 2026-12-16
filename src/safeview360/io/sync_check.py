@@ -205,7 +205,7 @@ def format_sync_report(report: SyncReport) -> List[str]:
         lines.append("RESULT: NOT IN SYNC - no file name is present in every camera.")
     else:
         lines.append(
-            f"RESULT: NOT IN SYNC - {report.missing_count} file names are missing "
+            f"RESULT: NOT IN SYNC - {report.missing_count} file name(s) are missing "
             "in some camera (those moments are skipped)."
         )
     return lines
