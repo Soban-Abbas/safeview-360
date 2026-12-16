@@ -201,3 +201,36 @@ def test_k_wrong_last_row_is_an_error():
     calib.cameras[CameraId.FRONT].K[2] = [0.0, 0.0, 2.0]
     with pytest.raises(CalibrationError, match=r"last row of K must be \[0, 0, 1\]"):
         calib.validate()
+
+
+@pytest.mark.parametrize("field", ["K", "D", "T_vehicle_camera"])
+def test_nan_in_matrix_is_an_error(field: str):
+    """A NaN anywhere in K, D or T is rejected and the message names the field."""
+    calib = make_calibration()
+    getattr(calib.cameras[CameraId.LEFT], field)[0] = np.nan
+    with pytest.raises(CalibrationError, match=f"left.*{field} contains NaN"):
+        calib.validate()
+
+
+def test_distortion_not_flat_is_an_error():
+    """D must be a flat list, not a 2x2 matrix."""
+    calib = make_calibration()
+    calib.cameras[CameraId.LEFT].D = np.zeros((2, 2))
+    with pytest.raises(CalibrationError, match="D must be a flat list"):
+        calib.validate()
+
+
+def test_image_size_wrong_length_is_an_error():
+    """image_size must have exactly 2 values."""
+    calib = make_calibration()
+    calib.cameras[CameraId.LEFT].image_size = (1280, 960, 3)
+    with pytest.raises(CalibrationError, match=r"image_size must be \[width, height\]"):
+        calib.validate()
+
+
+def test_image_size_float_is_an_error():
+    """1280.0 is not a whole number type, so it is rejected."""
+    calib = make_calibration()
+    calib.cameras[CameraId.LEFT].image_size = (1280.0, 960)
+    with pytest.raises(CalibrationError, match="positive whole numbers"):
+        calib.validate()
