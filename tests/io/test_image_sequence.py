@@ -144,6 +144,11 @@ def test_frame_set_at_reads_any_position_and_rejects_bad_index(tmp_path):
     assert last.timestamp_ns == 7
     assert last.frames[CameraId.FRONT][0, 0, 0] == 102
     assert first.timestamp_ns == 5
+    for i, from_iterator in enumerate(source.frames()):
+        from_index = source.frame_set_at(i)
+        assert from_index.timestamp_ns == from_iterator.timestamp_ns
+        for camera in from_iterator.frames:
+            assert np.array_equal(from_index.frames[camera], from_iterator.frames[camera])
     with pytest.raises(IndexError):
         source.frame_set_at(3)
     with pytest.raises(IndexError):
