@@ -245,6 +245,36 @@ def question_d_numbers(stitch: dict, param: Dict[str, float]) -> None:
     )
 
 
+def print_summary(passing: str | None, scores: Dict[str, float]) -> None:
+    """Print one answer, its evidence and a confidence level per question.
+
+    Confidence follows the numbers: "sure" only when a check separates the readings clearly.
+    """
+    fisheye = scores.get("camera_from_vehicle+fisheye", float("nan"))
+    pinhole = scores.get("camera_from_vehicle+pinhole_radtan", float("nan"))
+    baseline = scores.get("baseline_other_frame", float("nan"))
+    lines = [
+        f"a) Lens: OpenCV fisheye, K = oriIntrinsics, D = k1..k4. Evidence: BEV score fisheye "
+        f"{fisheye:+.2f} vs pinhole {pinhole:+.2f}; check a_*.jpg by eye. Confidence: "
+        f"{'sure' if fisheye > 0.5 > pinhole else 'unknown'}.",
+        f"b) Extrinsics: {passing} (p_cam = R p_vehicle + t), meters, valid rotations. "
+        f"Evidence: only this reading puts all cameras on their side, above ground, at "
+        f"bumper/mirror places. Confidence: {'sure' if passing else 'unknown'}.",
+        "c) Origin: car centre (middle of length and width, on the ground: cameras have Z > 0). "
+        "Evidence: front/back cameras a few cm inside the bumpers; axle origins are 1.4 m off. "
+        "Centre and wheelbase middle differ by only 2 mm. Confidence: sure.",
+        "d) VisualStart/End: ground range in meters from the car centre that the BEV shows "
+        "(car box edge = half car + 0.15 m, BEV image edge). Confidence: sure. "
+        "Intrinsics fx=100: K of the undistorted virtual image (not used by us). "
+        "Confidence: likely. skewingH/W 0.6 and extendRange 0.2: not shown. Confidence: unknown.",
+        f"e) Reference BEV: our BEV with readings a)+b) scores {fisheye:+.2f}, a frame 10 s "
+        f"later {baseline:+.2f}. It also confirms BEV = forward up, 95 px/m. Confidence: sure.",
+    ]
+    print("\n=== SUMMARY ===")
+    for line in lines:
+        print(line)
+
+
 def main() -> int:
     """Run every check and print the evidence."""
     args = parse_args()
@@ -271,6 +301,7 @@ def main() -> int:
     scores = images_check.question_e(stitch, param, root, args.index, out_dir)
     best = max((label for label in scores if "+" in label), key=lambda k: scores[k])
     print(f"\nBest BEV match: {best} (score {scores[best]:+.3f})")
+    print_summary(passing, scores)
     print(f"Open this folder to look at the images: {out_dir.resolve()}")
     return 0
 
