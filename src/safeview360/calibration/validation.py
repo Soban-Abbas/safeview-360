@@ -126,9 +126,7 @@ def check_pose(name: str, cam: CameraCalibration) -> None:
             f'Camera "{name}": T_vehicle_camera must be 4x4, got shape {T.shape}'
         )
     if not np.all(np.isfinite(T)):
-        raise CalibrationError(
-            f'Camera "{name}": T_vehicle_camera contains NaN or infinite values'
-        )
+        raise CalibrationError(f'Camera "{name}": T_vehicle_camera contains NaN or infinite values')
     if not np.allclose(T[3], [0.0, 0.0, 0.0, 1.0], atol=ROTATION_TOLERANCE):
         raise CalibrationError(
             f'Camera "{name}": last row of T_vehicle_camera must be [0, 0, 0, 1], '
@@ -172,8 +170,7 @@ def check_schema_version(version: object) -> None:
         raise CalibrationError(f"schema_version must be a whole number, got {version!r}")
     if version not in SUPPORTED_SCHEMA_VERSIONS:
         raise CalibrationError(
-            f"Unsupported schema_version {version}. "
-            f"Supported: {list(SUPPORTED_SCHEMA_VERSIONS)}"
+            f"Unsupported schema_version {version}. Supported: {list(SUPPORTED_SCHEMA_VERSIONS)}"
         )
 
 

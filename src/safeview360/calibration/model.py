@@ -98,9 +98,7 @@ class CalibrationFile:
         data = {
             "schema_version": self.schema_version,
             "description": self.description,
-            "cameras": {
-                cam_id.value: camera_to_dict(cam) for cam_id, cam in self.cameras.items()
-            },
+            "cameras": {cam_id.value: camera_to_dict(cam) for cam_id, cam in self.cameras.items()},
         }
         Path(path).write_text(_to_readable_json(data), encoding="utf-8")
 
@@ -153,9 +151,7 @@ class CalibrationFile:
                 raise CalibrationError(f'Unknown camera "{name}". Allowed: {allowed}') from e
             cameras[cam_id] = camera_from_dict(name, entry)
 
-        return cls(
-            cameras=cameras, schema_version=data["schema_version"], description=description
-        )
+        return cls(cameras=cameras, schema_version=data["schema_version"], description=description)
 
 
 def _to_readable_json(data: Dict[str, Any]) -> str:
