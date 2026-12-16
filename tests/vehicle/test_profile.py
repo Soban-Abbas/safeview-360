@@ -138,3 +138,21 @@ def test_empty_name_is_refused():
     data["name"] = ""
     with pytest.raises(VehicleProfileError, match='"name"'):
         VehicleProfile.from_dict(data).validate()
+
+
+def test_footprint_corners_are_centred_on_origin():
+    """A 4.0 x 1.8 car has corners at +-0.9 (x) and +-2.0 (y), front-left first."""
+    profile = VehicleProfile.from_dict(fake_profile_data())
+    assert profile.footprint_corners_m() == [(-0.9, 2.0), (0.9, 2.0), (0.9, -2.0), (-0.9, -2.0)]
+
+
+def test_axle_positions_with_unequal_overhangs():
+    """Front 1.2, wheelbase 2.0, rear 0.8 (length 4.0): axles at y = +0.8 and -1.2."""
+    data = fake_profile_data()
+    data["front_overhang_m"] = 1.2
+    data["rear_overhang_m"] = 0.8
+    profile = VehicleProfile.from_dict(data)
+    assert profile.front_axle_y_m() == pytest.approx(0.8)
+    assert profile.rear_axle_y_m() == pytest.approx(-1.2)
+    # The axles are exactly one wheelbase apart.
+    assert profile.front_axle_y_m() - profile.rear_axle_y_m() == pytest.approx(2.0)
