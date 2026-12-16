@@ -6,8 +6,9 @@ All data here is small and fake. No dataset is needed.
 from pathlib import Path
 
 import numpy as np
+import pytest
 
-from safeview360.calibration.model import CalibrationFile, CameraCalibration
+from safeview360.calibration.model import CalibrationError, CalibrationFile, CameraCalibration
 from safeview360.core.types import CameraId
 
 
@@ -55,3 +56,16 @@ def test_round_trip_save_load_gives_same_data(tmp_path: Path):
         assert np.array_equal(other.K, cam.K)
         assert np.array_equal(other.D, cam.D)
         assert np.array_equal(other.T_vehicle_camera, cam.T_vehicle_camera)
+
+
+def test_valid_calibration_passes_validate():
+    """The fake calibration is valid, so validate() raises nothing."""
+    make_calibration().validate()
+
+
+def test_missing_camera_is_an_error():
+    """A calibration without the LEFT camera is rejected and the message names it."""
+    calib = make_calibration()
+    del calib.cameras[CameraId.LEFT]
+    with pytest.raises(CalibrationError, match="missing camera.*left"):
+        calib.validate()
