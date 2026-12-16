@@ -22,11 +22,11 @@
 - Owner: Soban
 - A1 DONE (PR #8): `FrameSource`, `ImageSequenceSource`, config `configs/avm_slam_data1.json`,
   `scripts/check_camera_mapping.py`. Camera mapping confirmed by Soban on 2026-12-16 (see `docs/DATASET.md`).
-- A2 DONE: `io/sync_check.py` (per-camera counts, first/last name, missing names, median step,
+- A2 DONE (PR #9): `io/sync_check.py` (per-camera counts, first/last name, missing names, median step,
   biggest gaps, in-sync result; file names only) and `scripts/check_sync.py`.
   Folder scan shared with `ImageSequenceSource` via `index_camera_folders`.
   Result on `data1`: all 4 cameras in sync (1,426 frames each, 0 missing), median step 0.100 s,
-  biggest gap 1.834 s between frame 550 and 551.
+  biggest gap 1.834 s between frame 550 and 551 (seconds assume file names are ns).
 - Next task: A6 (`scripts/view_cameras.py`, the 2x2 camera viewer), following the Phase 1 order in `docs/PLAN.md`.
 - Notes / blockers: the 13-digit file-name number is likely nanoseconds, not confirmed (see `docs/DATASET.md`);
   `name_to_ns_factor` in the config (default 1) turns it into `timestamp_ns`.
