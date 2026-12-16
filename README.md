@@ -22,6 +22,9 @@ something enters a danger zone. It also helps with parking.
 - Parking guide lines, fixed-angle views and empty parking space suggestion
 - Works with different cars and cameras through a calibration tool and car profiles
 
+## Quick start
+See `docs/SETUP.md`.
+
 ## Team
 - Muhammad Soban Abbas
 - Muhammad Huzaifa
