@@ -31,7 +31,7 @@ def load_json_config(path: str | Path) -> Dict[str, Any]:
         raise FileNotFoundError(f"Config file not found: {config_path}")
 
     if config_path.suffix.lower() != ".json":
-        raise ValueError("Only .json config files are supported for now")
+        raise ValueError(f"Only .json config files are supported, got: {config_path}")
 
     try:
         with config_path.open("r", encoding="utf-8") as f:
