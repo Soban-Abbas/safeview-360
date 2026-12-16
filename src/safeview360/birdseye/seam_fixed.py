@@ -141,6 +141,9 @@ def camera_regions(config: FixedSeamConfig, canvas: BirdseyeCanvas) -> Dict[Came
     next corner -> back to the centre. "Far" is well outside the canvas, so inside the canvas
     only the seams and the lines under the car are borders. The polygons are drawn one after
     the other into one label image, so a pixel on a border belongs to one camera only.
+    Ties: a pixel whose centre lies exactly on a border goes to the camera drawn later
+    (CAMERA_AFTER_CORNER order of CORNER_NAMES: front, left, back, right). This only matters
+    for a 1-pixel line and only with blend_width_m = 0.
     Why regions and not a choice per pixel: they do not depend on the frame, so the stitch
     weights can be built once (blend.py).
     """
