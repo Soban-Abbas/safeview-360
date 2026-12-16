@@ -18,6 +18,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
+import cv2
+import numpy as np
+
+from safeview360.birdseye.canvas import BirdseyeCanvas
 from safeview360.core.config import load_json_config
 from safeview360.core.types import CameraId
 
@@ -54,6 +58,14 @@ CORNER_SIDES = {
 # Top-level keys of the seam config. Keys starting with "_" (for example "_note") are comments.
 SEAM_KEYS = ("blend_width_m", "corners")
 CORNER_KEYS = ("origin_m", "angle_deg")
+
+# Fractional bits of the polygon points given to cv2.fillPoly (8 bits = 1/256 pixel), so the
+# seams are placed with sub-pixel precision and not rounded to whole pixels.
+FILL_SHIFT = 8
+
+# Angle step (degrees) of the far-away arc that closes each region polygon. Small enough that
+# the arc stays far outside the canvas (a 5 degree chord bends in by only 0.1 %).
+ARC_STEP_DEG = 5.0
 
 
 @dataclass(frozen=True)
@@ -115,6 +127,99 @@ class FixedSeamConfig:
         xs = [self.corners[name].origin_m[0] for name in CORNER_NAMES]
         ys = [self.corners[name].origin_m[1] for name in CORNER_NAMES]
         return sum(xs) / 4.0, sum(ys) / 4.0
+
+
+def camera_regions(config: FixedSeamConfig, canvas: BirdseyeCanvas) -> Dict[CameraId, np.ndarray]:
+    """Split the canvas into one region per camera along the fixed seams (once per run).
+
+    Inputs: config (the 4 seams), canvas (scale and ground range).
+    Output: dict CameraId -> bool array (canvas height, canvas width). Every canvas pixel is
+    True in exactly one camera's region (the regions do not overlap and leave no gap).
+
+    How: the region of a camera is a polygon on the ground: car centre -> first corner ->
+    far along that corner's seam -> around, far away -> far along the next corner's seam ->
+    next corner -> back to the centre. "Far" is well outside the canvas, so inside the canvas
+    only the seams and the lines under the car are borders. The polygons are drawn one after
+    the other into one label image, so a pixel on a border belongs to one camera only.
+    Why regions and not a choice per pixel: they do not depend on the frame, so the stitch
+    weights can be built once (blend.py).
+    """
+    width, height = canvas.size
+    labels = np.full((height, width), -1, dtype=np.int8)
+    cameras = [CAMERA_AFTER_CORNER[name] for name in CORNER_NAMES]
+    for index, name in enumerate(CORNER_NAMES):
+        next_name = CORNER_NAMES[(index + 1) % len(CORNER_NAMES)]
+        polygon = _region_polygon_m(config, canvas, name, next_name)
+        cv2.fillPoly(labels, [_ground_to_fill_points(polygon, canvas)], index, shift=FILL_SHIFT)
+    return {camera_id: labels == index for index, camera_id in enumerate(cameras)}
+
+
+def _region_polygon_m(
+    config: FixedSeamConfig, canvas: BirdseyeCanvas, first: str, second: str
+) -> np.ndarray:
+    """Ground polygon (N, 2) in meters of the region between corner `first` and `second`.
+
+    The region goes counter-clockwise from the seam of `first` to the seam of `second`.
+    The far ends of both seams are joined by points on a big arc around the car centre, one
+    every ARC_STEP_DEG, so the outer border never cuts back into the canvas.
+    """
+    centre = np.array(config.centre_m)
+    far = _far_distance_m(config, canvas)
+    seam_a, seam_b = config.corners[first], config.corners[second]
+    origin_a, origin_b = np.array(seam_a.origin_m), np.array(seam_b.origin_m)
+    far_a = origin_a + far * np.array(seam_a.direction)
+    far_b = origin_b + far * np.array(seam_b.direction)
+    # Arc from the direction of far_a to the direction of far_b (seen from the centre),
+    # counter-clockwise; the radius changes smoothly from |far_a| to |far_b|.
+    start = math.atan2(*(far_a - centre)[::-1])
+    end = math.atan2(*(far_b - centre)[::-1])
+    if end <= start:
+        end += 2.0 * math.pi
+    steps = max(1, math.ceil(math.degrees(end - start) / ARC_STEP_DEG))
+    radius_a = float(np.linalg.norm(far_a - centre))
+    radius_b = float(np.linalg.norm(far_b - centre))
+    arc = []
+    for step in range(1, steps):
+        share = step / steps
+        angle = start + share * (end - start)
+        radius = radius_a + share * (radius_b - radius_a)
+        arc.append(centre + radius * np.array([math.cos(angle), math.sin(angle)]))
+    return np.array([centre, origin_a, far_a, *arc, far_b, origin_b])
+
+
+def _far_distance_m(config: FixedSeamConfig, canvas: BirdseyeCanvas) -> float:
+    """A length (meters) that takes any seam from its corner well outside the canvas.
+
+    Twice (canvas diagonal + farthest canvas corner from the car centre) is far enough for
+    any corner inside or outside the canvas; the exact value does not change the regions.
+    """
+    centre_x, centre_y = config.centre_m
+    diagonal = math.hypot(canvas.x_max_m - canvas.x_min_m, canvas.y_max_m - canvas.y_min_m)
+    farthest = max(
+        math.hypot(x - centre_x, y - centre_y)
+        for x in (canvas.x_min_m, canvas.x_max_m)
+        for y in (canvas.y_min_m, canvas.y_max_m)
+    )
+    corner_spread = max(
+        math.hypot(seam.origin_m[0] - centre_x, seam.origin_m[1] - centre_y)
+        for seam in config.corners.values()
+    )
+    return 2.0 * (diagonal + farthest + corner_spread)
+
+
+def _ground_to_fill_points(polygon_m: np.ndarray, canvas: BirdseyeCanvas) -> np.ndarray:
+    """Ground points (N, 2) in meters -> int32 points for cv2.fillPoly with FILL_SHIFT.
+
+    Math: cv2.fillPoly puts integer point (u, v) at the CENTRE of pixel (u, v), while the
+    canvas puts ground x_min_m at the LEFT EDGE of column 0 (canvas.py). So
+    u = (x - x_min_m) * pixels_per_meter - 0.5 and v = (y_max_m - y) * pixels_per_meter - 0.5
+    (rows go down while Y goes forward). FILL_SHIFT keeps fractions of a pixel.
+    """
+    scale = canvas.pixels_per_meter
+    u = (polygon_m[:, 0] - canvas.x_min_m) * scale - 0.5
+    v = (canvas.y_max_m - polygon_m[:, 1]) * scale - 0.5
+    points = np.stack([u, v], axis=1) * (1 << FILL_SHIFT)
+    return np.round(points).astype(np.int32)
 
 
 def seam_config_from_dict(data: Dict[str, Any]) -> FixedSeamConfig:
