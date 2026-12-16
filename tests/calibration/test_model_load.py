@@ -91,3 +91,20 @@ def test_example_file_in_configs_is_valid():
     assert position["back"][1] < 0
     assert position["left"][0] < 0
     assert position["right"][0] > 0
+
+
+def test_load_missing_schema_version(tmp_path: Path):
+    """A file without schema_version is rejected."""
+    data = fake_file_data()
+    del data["schema_version"]
+    with pytest.raises(CalibrationError, match='missing "schema_version"'):
+        CalibrationFile.load(write_json(tmp_path, data))
+
+
+@pytest.mark.parametrize("bad_version", ["1", True, 1.0])
+def test_load_schema_version_not_whole_number(tmp_path: Path, bad_version: Any):
+    """schema_version "1", true or 1.0 is not a whole number and is rejected."""
+    data = fake_file_data()
+    data["schema_version"] = bad_version
+    with pytest.raises(CalibrationError, match="schema_version must be a whole number"):
+        CalibrationFile.load(write_json(tmp_path, data))
