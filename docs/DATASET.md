@@ -21,8 +21,10 @@ dataN/                                           (example: data1/)
   Car drives forward in an underground garage.
   No people and no parking lines were seen in `data1` (checked by the maintainer).
 - Camera ids in `stitch.json`: `camId 0 = left`, `1 = front`, `2 = right`, `3 = back`.
-  Folders `Camera0..3` are believed to match these ids (used in `configs/avm_slam_data1.json`).
-  VERIFY by looking at frames: run `scripts/check_camera_mapping.py` (task A1).
+  Folders `Camera0..3` match these ids: `Camera0` = left, `Camera1` = front, `Camera2` = right,
+  `Camera3` = back. Confirmed by the maintainer on 2026-12-16 by viewing frames from
+  `scripts/check_camera_mapping.py` and comparing with the reference `BEV` images (parking slot 563,
+  on the left of the car, is seen in `Camera0`; front and back also match). Used in `configs/avm_slam_data1.json`.
 
 ## `stitch.json` contents
 - `camParams[]` per camera: `Distortion` (4 numbers), `Extrinsics` (12 numbers, probably a 3x4 [R|t] row-major),
