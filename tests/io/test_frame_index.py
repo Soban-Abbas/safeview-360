@@ -33,6 +33,14 @@ def test_list_rejects_name_that_is_not_a_number(tmp_path):
         list_image_names(tmp_path, [".jpg"])
 
 
+@pytest.mark.parametrize("name", ["٣٤", "²"])  # Arabic-Indic "34", superscript "2"
+def test_list_rejects_non_ascii_digits(tmp_path, name):
+    """Only 0-9 count as digits; other Unicode digits must give the clear error."""
+    _touch(tmp_path, f"{name}.jpg")
+    with pytest.raises(ValueError, match="not a whole number"):
+        list_image_names(tmp_path, [".jpg"])
+
+
 def test_list_rejects_same_name_with_two_extensions(tmp_path):
     """100.jpg and 100.png in one folder: we cannot know which one to use."""
     _touch(tmp_path, "100.jpg", "100.png")

@@ -59,7 +59,8 @@ def list_image_names(folder: Path, extensions: Iterable[str]) -> Dict[str, Path]
         if not path.is_file() or path.suffix.lower() not in allowed:
             continue
         name = path.stem
-        if not name.isdigit():
+        # isascii() too: isdigit() alone accepts digits like "٣" or "²", which int() may reject.
+        if not (name.isascii() and name.isdigit()):
             raise ValueError(f"Image file name is not a whole number: {path}")
         if name in images:
             raise ValueError(f"Two images with the same name in {folder}: {name}")
