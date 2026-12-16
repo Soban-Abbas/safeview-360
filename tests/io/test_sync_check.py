@@ -12,6 +12,7 @@ from safeview360.core.types import CameraId
 from safeview360.io.frame_index import build_frame_index
 from safeview360.io.sync_check import (
     biggest_gaps,
+    build_sync_report,
     frame_steps,
     median_step_seconds,
     summarize_cameras,
@@ -74,3 +75,32 @@ def test_biggest_gaps_finds_the_gap_first():
     assert gaps[0].index == 2
     assert gaps[0].seconds == pytest.approx(1.8)
     assert gaps[1].seconds == pytest.approx(0.1)
+
+
+def test_report_in_sync_when_all_cameras_have_the_same_names():
+    """Same names everywhere: in sync, no missing names, the gap is found."""
+    index = _fake_index({CameraId.FRONT: STEP_NAMES, CameraId.BACK: STEP_NAMES})
+    report = build_sync_report(index, name_to_ns_factor=1, gap_count=1)
+    assert report.in_sync
+    assert (report.complete_count, report.missing_count) == (5, 0)
+    assert report.median_step_s == pytest.approx(0.1)
+    assert len(report.gaps) == 1
+    assert report.gaps[0].seconds == pytest.approx(1.8)
+
+
+def test_report_not_in_sync_when_a_name_is_missing():
+    """BACK lacks one name: not in sync, 1 missing, steps use complete names only."""
+    index = _fake_index({CameraId.FRONT: STEP_NAMES, CameraId.BACK: STEP_NAMES[:-1]})
+    report = build_sync_report(index, name_to_ns_factor=1)
+    assert not report.in_sync
+    assert (report.complete_count, report.missing_count) == (4, 1)
+    assert len(report.gaps) == 3  # 4 complete names -> 3 steps
+
+
+def test_report_not_in_sync_when_nothing_is_complete():
+    """No common name at all: not in sync, no median, no gaps."""
+    index = _fake_index({CameraId.FRONT: ["1"], CameraId.BACK: ["2"]})
+    report = build_sync_report(index, name_to_ns_factor=1)
+    assert not report.in_sync
+    assert report.median_step_s is None
+    assert report.gaps == []
