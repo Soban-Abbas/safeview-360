@@ -77,3 +77,17 @@ def test_load_ragged_matrix(tmp_path: Path):
     data["cameras"]["front"]["K"][1] = [0.0, 330.0]
     with pytest.raises(CalibrationError, match="front.*K must be a list of numbers"):
         CalibrationFile.load(write_json(tmp_path, data))
+
+
+def test_example_file_in_configs_is_valid():
+    """configs/calibration_example.json loads, and each camera is on the right side of the car.
+
+    Vehicle frame: X right, Y forward. Column 3 of T is the camera position in meters.
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    calib = CalibrationFile.load(repo_root / "configs" / "calibration_example.json")
+    position = {cam_id.value: cam.T_vehicle_camera[:3, 3] for cam_id, cam in calib.cameras.items()}
+    assert position["front"][1] > 0
+    assert position["back"][1] < 0
+    assert position["left"][0] < 0
+    assert position["right"][0] > 0
