@@ -55,3 +55,21 @@ def test_bad_name_to_ns_factor_is_an_error(bad_factor):
         parse_image_sequence_config(
             {"camera_folders": {"a": "front"}, "name_to_ns_factor": bad_factor}
         )
+
+
+@pytest.mark.parametrize("bad_extensions", [".jpg", [], {"a": ".jpg"}])
+def test_image_extensions_must_be_a_non_empty_list(bad_extensions):
+    """A plain string or an empty list is a config mistake, not a list of endings."""
+    with pytest.raises(ValueError, match="must be a non-empty list"):
+        parse_image_sequence_config(
+            {"camera_folders": {"a": "front"}, "image_extensions": bad_extensions}
+        )
+
+
+@pytest.mark.parametrize("bad_entry", ["jpg", "", 5])
+def test_every_image_extension_must_start_with_a_dot(bad_entry):
+    """"jpg" without the dot would never match a file ending, so it must fail clearly."""
+    with pytest.raises(ValueError, match="must start with a dot"):
+        parse_image_sequence_config(
+            {"camera_folders": {"a": "front"}, "image_extensions": [".png", bad_entry]}
+        )

@@ -74,7 +74,18 @@ def parse_image_sequence_config(data: Dict[str, Any]) -> ImageSequenceConfig:
         camera_folders[folder_name] = camera_id
 
     raw_extensions = data.get("image_extensions", list(DEFAULT_IMAGE_EXTENSIONS))
-    extensions = tuple(str(ext).lower() for ext in raw_extensions)
+    # Must be a list: a plain string like ".jpg" would be split into the letters ".", "j", ...
+    if not isinstance(raw_extensions, list) or len(raw_extensions) == 0:
+        raise ValueError(
+            '"image_extensions" must be a non-empty list, for example [".jpg", ".png"]'
+        )
+    for ext in raw_extensions:
+        if not isinstance(ext, str) or not ext.startswith("."):
+            raise ValueError(
+                'Every entry in "image_extensions" must start with a dot (like ".jpg"), '
+                f"got: {ext!r}"
+            )
+    extensions = tuple(ext.lower() for ext in raw_extensions)
 
     factor = data.get("name_to_ns_factor", DEFAULT_NAME_TO_NS_FACTOR)
     # bool is a subclass of int in Python, so reject it explicitly.
