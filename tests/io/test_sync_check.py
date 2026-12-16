@@ -13,6 +13,7 @@ from safeview360.io.frame_index import build_frame_index
 from safeview360.io.sync_check import (
     biggest_gaps,
     build_sync_report,
+    format_sync_report,
     frame_steps,
     median_step_seconds,
     summarize_cameras,
@@ -104,3 +105,28 @@ def test_report_not_in_sync_when_nothing_is_complete():
     assert not report.in_sync
     assert report.median_step_s is None
     assert report.gaps == []
+
+
+def test_format_shows_counts_gap_and_in_sync_line():
+    """The text has per-camera lines, the gap with its frame index, and a clear result."""
+    index = _fake_index({CameraId.FRONT: STEP_NAMES, CameraId.BACK: STEP_NAMES})
+    text = "\n".join(format_sync_report(build_sync_report(index, 1, gap_count=1)))
+    assert "front: 5 frames, first 100000000, last 2200000000" in text
+    assert "Median time step: 0.100 s" in text
+    assert "frame 2 -> 3: 1.800 s" in text
+    assert text.splitlines()[-1].startswith("RESULT: IN SYNC")
+
+
+def test_format_says_not_in_sync_with_missing_count():
+    """The last line must say NOT IN SYNC and how many names are missing."""
+    index = _fake_index({CameraId.FRONT: STEP_NAMES, CameraId.BACK: STEP_NAMES[:-1]})
+    last_line = format_sync_report(build_sync_report(index, 1))[-1]
+    assert last_line.startswith("RESULT: NOT IN SYNC - 1 file names")
+
+
+def test_format_handles_no_complete_frame():
+    """No common name: no crash, median n/a, clear NOT IN SYNC line."""
+    index = _fake_index({CameraId.FRONT: ["1"], CameraId.BACK: ["2"]})
+    lines = format_sync_report(build_sync_report(index, 1))
+    assert any("n/a" in line for line in lines)
+    assert lines[-1] == "RESULT: NOT IN SYNC - no file name is present in every camera."
