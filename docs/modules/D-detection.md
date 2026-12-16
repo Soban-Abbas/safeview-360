@@ -31,6 +31,6 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
 - On the 4 GB laptop use a small input size and one camera at a time.
 
 ## Status and next task
-- Owner: unclaimed
+- Owner: Soban
 - Next task: D1
 - Notes / blockers: none
