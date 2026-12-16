@@ -19,7 +19,7 @@ It produces a `CalibrationFile`; everything else only reads that file.
 | B1 | `CalibrationFile` schema (see ARCHITECTURE), `load`, `save`, `validate`, schema version | Round-trip test; validation errors are clear | DONE |
 | B2 | AVM-SLAM importer: `stitch.json` -> `CalibrationFile`. FIRST resolve the open questions in `docs/DATASET.md` by code (undistort test, camera positions). Document the answers | Test: front camera is in front of the car, left is on the left, etc. | DONE |
 | B3 | Undistort helper + `scripts/show_undistort.py` to see the result on a dataset frame | Straight lines look straight (checked by eye, noted in PR) | DONE |
-| B4 | `GroundProjector`: pixel to ground (meters) and back, per camera, from a `CalibrationFile` | Round-trip error test; works for fisheye and pinhole | TODO |
+| B4 | `GroundProjector`: pixel to ground (meters) and back, per camera, from a `CalibrationFile` | Round-trip error test; works for fisheye and pinhole | DONE |
 | B5 | Intrinsic calibration from checkerboard images (fisheye and pinhole option), with a clear error if too few good images | Test with synthetic checkerboard images | TODO |
 | B6 | Extrinsic calibration from ground markers (inputs: marker positions in meters, detected pixel points or clicked points) | Test with synthetic projected points | TODO |
 | B7 | Verification report: reprojection error, overlap check between neighbours, pass/fail with advice | Report returned as data (the UI shows it) | TODO |
@@ -77,6 +77,19 @@ T_vehicle_camera = [[1,  0, 0, 0.0],      R = first 3x3, t = last column = (0, 2
   `focal_scale`, principal point in the middle. Check by eye: `scripts/show_undistort.py`
   (writes raw | undistorted with a grid, outside the repo). On data1 frame 700 the parking-slot
   lines, pillar edges and car-body edge are straight.
-- Next task: B4 (`GroundProjector`, pixel <-> ground meters, fisheye and pinhole).
-- Notes / blockers: skewingH/W, extendRange and Intrinsics fx=100 of stitch.json are still
-  VERIFY but not needed. B4 can reuse the fisheye projection idea in `investigate_stitch_images.py`.
+- B4 DONE (2026-12-16): `geometry/ground_projection.py` (`GroundProjector(calibration)`:
+  `pixel_to_ground` / `ground_to_pixel` for one point, returning None when there is no answer;
+  `pixels_to_ground` / `ground_to_pixels` for arrays, NaN rows). Lens math in `geometry/lens.py`
+  (pinhole: OpenCV) and `geometry/fisheye_model.py` (our own fisheye formula, same as OpenCV, but
+  it also works past 90 degrees off-axis, up to the lens limit, about 116 degrees for data1).
+  None/NaN for: pixel above the horizon, pixel outside the image or the fisheye circle,
+  ground point behind the camera or beyond the lens limit, and (by default) outside the image
+  (`allow_outside_image=True` keeps it, for drawing lines). Round trip on data1 calibration:
+  error about 1e-12 m. Check by eye: `scripts/show_ground_points.py` draws a 1 m ground grid
+  and labelled points on raw frames (outside the repo). On data1 frame 700 the grid lies on
+  the floor and follows the parking-slot lines.
+- Next task: B5 (intrinsic calibration from checkerboard images; needs test images from G2,
+  or synthetic checkerboards for the unit tests).
+- Notes / blockers: the ground is assumed flat (Z = 0); the car body is not modelled, so
+  ground points hidden behind the car body still get a pixel (on the body). skewingH/W,
+  extendRange and Intrinsics fx=100 of stitch.json are still VERIFY but not needed.
