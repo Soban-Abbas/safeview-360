@@ -143,3 +143,10 @@ def test_main_saves_stitch_seams_and_reference(script, tmp_path, capsys):
     printed = capsys.readouterr().out
     for camera_id in CameraId:
         assert f"{camera_id.value:<6} stitch" in printed
+
+
+def test_draw_point_uses_the_pixel_centre(script):
+    """The centre of pixel (0, 0) is ground (-5.95, 7.95) at 10 px/m: point (0, 0) after shift."""
+    assert script._ground_to_draw_point(CANVAS, -5.95, 7.95) == (0, 0)
+    one = 1 << script.DRAW_SHIFT
+    assert script._ground_to_draw_point(CANVAS, -5.85, 7.75) == (one, 2 * one)

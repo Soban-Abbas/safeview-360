@@ -50,6 +50,9 @@ DEFAULT_SEAMS = REPO_ROOT / "configs" / "seam_fixed.json"
 SEAM_COLOUR = (0, 255, 255)
 SEAM_DRAW_LENGTH_M = 6.0
 
+# Fractional bits of the drawn seam line points (8 bits = 1/256 pixel), for sub-pixel placement.
+DRAW_SHIFT = 8
+
 # Largest shift (pixels) tried when matching with the reference; reported with the best shift
 # so a small misalignment is visible as a number. 12 px at 95 px/m is about 13 cm.
 MAX_SHIFT_PX = 12
@@ -133,16 +136,25 @@ def best_shift_correlation(
 def draw_seams(image: np.ndarray, canvas: BirdseyeCanvas, seams: FixedSeamConfig) -> np.ndarray:
     """Copy of the image with every seam drawn as a line from its corner outward."""
     result = image.copy()
-    scale = canvas.pixels_per_meter
     for seam in seams.corners.values():
         start = np.array(seam.origin_m)
         end = start + SEAM_DRAW_LENGTH_M * np.array(seam.direction)
-        points = [
-            (int(round((x - canvas.x_min_m) * scale)), int(round((canvas.y_max_m - y) * scale)))
-            for x, y in (start, end)
-        ]
-        cv2.line(result, points[0], points[1], SEAM_COLOUR, 1, cv2.LINE_AA)
+        points = [_ground_to_draw_point(canvas, x, y) for x, y in (start, end)]
+        cv2.line(result, points[0], points[1], SEAM_COLOUR, 1, cv2.LINE_AA, shift=DRAW_SHIFT)
     return result
+
+
+def _ground_to_draw_point(canvas: BirdseyeCanvas, x: float, y: float) -> Tuple[int, int]:
+    """Ground point (meters) -> integer point for cv2 drawing with DRAW_SHIFT.
+
+    Same pixel-centre rule as the seam regions (seam_fixed.py): cv2 puts integer point (u, v)
+    at the centre of pixel (u, v), so half a pixel is taken off. Without it the drawn line
+    would sit half a pixel away from the real seam.
+    """
+    scale = canvas.pixels_per_meter
+    u = (x - canvas.x_min_m) * scale - 0.5
+    v = (canvas.y_max_m - y) * scale - 0.5
+    return int(round(u * (1 << DRAW_SHIFT))), int(round(v * (1 << DRAW_SHIFT)))
 
 
 def find_reference(folder: Path, timestamp_ns: int) -> Optional[Path]:
