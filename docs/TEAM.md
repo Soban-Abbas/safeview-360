@@ -18,12 +18,12 @@ Anyone can take any module. Before starting, write your name and the date in tha
 
 | Module | Spec | Proposal features | Owner |
 |---|---|---|---|
-| A. Input and data | `docs/modules/A-input.md` | support for all | unclaimed |
-| B. Calibration and vehicle profiles | `docs/modules/B-calibration.md` | F1 | unclaimed |
-| C. Bird's-eye view and smart seam | `docs/modules/C-birdseye.md` | F2, F3 | unclaimed |
-| D. Detection and alarm | `docs/modules/D-detection.md` | F4 | unclaimed |
-| E. UI and parking | `docs/modules/E-ui-parking.md` | F5, F6, F7, F8 | unclaimed |
-| G. Virtual scenes and evaluation | `docs/modules/G-simulation-eval.md` | test plan (Appendix A) | unclaimed |
+| A. Input and data | `docs/modules/A-input.md` | support for all | Soban |
+| B. Calibration and vehicle profiles | `docs/modules/B-calibration.md` | F1 | Soban |
+| C. Bird's-eye view and smart seam | `docs/modules/C-birdseye.md` | F2, F3 | Soban |
+| D. Detection and alarm | `docs/modules/D-detection.md` | F4 | Soban |
+| E. UI and parking | `docs/modules/E-ui-parking.md` | F5, F6, F7, F8 | Soban |
+| G. Virtual scenes and evaluation | `docs/modules/G-simulation-eval.md` | test plan (Appendix A) | Soban |
 
 The maintainer may set a default owner here. Changing an owner is done in a small PR to this file.
 

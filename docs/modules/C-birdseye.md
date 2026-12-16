@@ -25,6 +25,6 @@ the overlap so a tall object falls fully on one side.
 - Keep the seam algorithm in its own file (`seam_smart.py`) so it can be replaced.
 
 ## Status and next task
-- Owner: unclaimed
+- Owner: Soban
 - Next task: C1 (after B1, B2, B4 are DONE)
 - Notes / blockers: none
