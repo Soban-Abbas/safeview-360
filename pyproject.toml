@@ -39,3 +39,5 @@ select = ["E", "F"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# tests/ on the import path so tests can share helpers such as tests/fake_calibration.py.
+pythonpath = ["tests"]
