@@ -152,3 +152,19 @@ def test_pose_mirror_rotation_is_an_error():
     calib.cameras[CameraId.RIGHT].T_vehicle_camera[:3, 0] *= -1.0
     with pytest.raises(CalibrationError, match="mirror"):
         calib.validate()
+
+
+def test_unsupported_schema_version_is_an_error():
+    """A schema_version this code does not know is rejected."""
+    calib = make_calibration()
+    calib.schema_version = 99
+    with pytest.raises(CalibrationError, match="Unsupported schema_version 99"):
+        calib.validate()
+
+
+def test_bad_image_size_is_an_error():
+    """image_size must be two positive whole numbers."""
+    calib = make_calibration()
+    calib.cameras[CameraId.FRONT].image_size = (1280, 0)
+    with pytest.raises(CalibrationError, match="image_size values must be positive"):
+        calib.validate()
