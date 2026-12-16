@@ -18,7 +18,7 @@ It produces a `CalibrationFile`; everything else only reads that file.
 |---|---|---|---|
 | B1 | `CalibrationFile` schema (see ARCHITECTURE), `load`, `save`, `validate`, schema version | Round-trip test; validation errors are clear | DONE |
 | B2 | AVM-SLAM importer: `stitch.json` -> `CalibrationFile`. FIRST resolve the open questions in `docs/DATASET.md` by code (undistort test, camera positions). Document the answers | Test: front camera is in front of the car, left is on the left, etc. | DONE |
-| B3 | Undistort helper + `scripts/show_undistort.py` to see the result on a dataset frame | Straight lines look straight (checked by eye, noted in PR) | TODO |
+| B3 | Undistort helper + `scripts/show_undistort.py` to see the result on a dataset frame | Straight lines look straight (checked by eye, noted in PR) | DONE |
 | B4 | `GroundProjector`: pixel to ground (meters) and back, per camera, from a `CalibrationFile` | Round-trip error test; works for fisheye and pinhole | TODO |
 | B5 | Intrinsic calibration from checkerboard images (fisheye and pinhole option), with a clear error if too few good images | Test with synthetic checkerboard images | TODO |
 | B6 | Extrinsic calibration from ground markers (inputs: marker positions in meters, detected pixel points or clicked points) | Test with synthetic projected points | TODO |
@@ -71,8 +71,12 @@ T_vehicle_camera = [[1,  0, 0, 0.0],      R = first 3x3, t = last column = (0, 2
 - B2 DONE (2026-12-16): `calibration/importers/avm_slam.py` (`import_stitch_json(path)` returns a
   `CalibrationFile`; it inverts the camera-from-vehicle Extrinsics). Answers and evidence in
   `docs/DATASET.md`; checked with `scripts/investigate_stitch.py` (our BEV matches the dataset BEV).
-- Next task: B3 (undistort helper + `scripts/show_undistort.py`). Use the imported calibration
-  (fisheye, K = oriIntrinsics); `scripts/investigate_stitch_images.py` already shows that
-  `cv2.fisheye.initUndistortRectifyMap` gives straight lines.
+- B3 DONE (2026-12-16): `geometry/undistort.py` (`build_undistort_maps(camera, focal_scale,
+  output_size)` once per camera, then `undistort_image(image, maps)` per frame; fisheye and
+  pinhole). Output is a distortion-free pinhole image with `K_new` = lens fx, fy times
+  `focal_scale`, principal point in the middle. Check by eye: `scripts/show_undistort.py`
+  (writes raw | undistorted with a grid, outside the repo). On data1 frame 700 the parking-slot
+  lines, pillar edges and car-body edge are straight.
+- Next task: B4 (`GroundProjector`, pixel <-> ground meters, fisheye and pinhole).
 - Notes / blockers: skewingH/W, extendRange and Intrinsics fx=100 of stitch.json are still
   VERIFY but not needed. B4 can reuse the fisheye projection idea in `investigate_stitch_images.py`.
