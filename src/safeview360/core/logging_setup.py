@@ -20,9 +20,10 @@ def setup_logging(level: int = logging.INFO) -> None:
     - Makes it easy to turn debug logs on/off.
     """
 
-    # If logging was already configured, this will still work in most cases.
-    # For a small app like this, basicConfig is simple and fine.
+    # force=True replaces any earlier logging setup. Without it, basicConfig
+    # silently does nothing on a second call, so the new level would be ignored.
     logging.basicConfig(
         level=level,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+        force=True,
     )
