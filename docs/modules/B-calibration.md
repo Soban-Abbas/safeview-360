@@ -39,9 +39,9 @@ A JSON file; numbers are plain lists (one matrix row per line). `load()` and `sa
 | `cameras` | object | One entry per camera: `front`, `back`, `left`, `right` (all four required) |
 | `cameras.<name>.lens_model` | `"fisheye"` or `"pinhole"` | OpenCV lens model |
 | `cameras.<name>.image_size` | `[width, height]` | Pixels; the size K belongs to |
-| `cameras.<name>.K` | 3x3 list | Intrinsics in pixels `[[fx,0,cx],[0,fy,cy],[0,0,1]]`; fx, fy > 0, invertible |
+| `cameras.<name>.K` | 3x3 list | Intrinsics in pixels `[[fx,0,cx],[0,fy,cy],[0,0,1]]`; fx, fy > 0, last row exactly `0 0 1`, invertible |
 | `cameras.<name>.D` | list | Distortion. Fisheye: exactly 4. Pinhole: 4, 5, 8, 12 or 14 |
-| `cameras.<name>.T_vehicle_camera` | 4x4 list | Rigid transform camera -> vehicle frame (meters): `p_vehicle = T @ p_camera`. Rotation orthonormal with det +1, last row `0 0 0 1` |
+| `cameras.<name>.T_vehicle_camera` | 4x4 list | Rigid transform camera -> vehicle frame (meters): `p_vehicle = T @ p_camera`. Rotation orthonormal with det +1, last row `0 0 0 1` (tolerance 1e-3, so 4-decimal values pass) |
 
 Camera frame is the OpenCV one: x right, y down, z forward (viewing direction).
 Vehicle frame: see `docs/ARCHITECTURE.md` (X right, Y forward, Z up, origin on the ground at the car centre).
