@@ -148,3 +148,15 @@ def test_frame_set_at_reads_any_position_and_rejects_bad_index(tmp_path):
         source.frame_set_at(3)
     with pytest.raises(IndexError):
         source.frame_set_at(-1)
+
+
+def test_timestamp_at_uses_the_file_name_and_rejects_bad_index(tmp_path):
+    """timestamp_at(i) gives the i-th file number times the factor, without reading images."""
+    _make_dataset(tmp_path, ["5", "6", "7"])
+    config = ImageSequenceConfig(camera_folders=MAPPING, name_to_ns_factor=1000)
+    source = ImageSequenceSource(tmp_path, config)
+
+    assert source.timestamp_at(0) == 5000
+    assert source.timestamp_at(2) == 7000
+    with pytest.raises(IndexError):
+        source.timestamp_at(3)

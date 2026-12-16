@@ -126,8 +126,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"--start {args.start} is too big: the dataset has {count} frames (0..{count - 1})")
         return 1
 
-    # Only the start time is kept from the first FrameSet, not its images.
-    start_ns = source.frame_set_at(0).timestamp_ns
+    # Start time from the first file name only (no image is read).
+    start_ns = source.timestamp_at(0)
     delay_ms = max(1, round(1000 / args.fps))
 
     index = args.start

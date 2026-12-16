@@ -137,6 +137,15 @@ class ImageSequenceSource(FrameSource):
         """Convert a file name to timestamp_ns using the config factor (unit UNVERIFIED)."""
         return int(name) * self._config.name_to_ns_factor
 
+    def timestamp_at(self, index: int) -> int:
+        """Return timestamp_ns of the FrameSet at position `index`, from its file name only.
+
+        Why: the viewer needs the start time; reading 4 full images just for that is wasteful.
+        """
+        if index < 0 or index >= len(self._index.names):
+            raise IndexError(f"Frame index {index} is outside 0..{len(self._index.names) - 1}")
+        return self.timestamp_ns(self._index.names[index])
+
     def frame_set_at(self, index: int) -> FrameSet:
         """Read the FrameSet at position `index` (0 = first complete file name).
 
