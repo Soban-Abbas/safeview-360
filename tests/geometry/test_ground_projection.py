@@ -84,6 +84,27 @@ def test_straight_down_values_checked_by_hand():
     assert projector.pixel_to_ground(CameraId.FRONT, (80.0, 10.0)) == pytest.approx((0.0, 1.0))
 
 
+def test_level_right_camera_values_checked_by_hand():
+    """Right camera at (0.95, 0.9, 1.0) looking level out to the right, no distortion.
+
+    Axes in the vehicle frame: camera x = (0, -1, 0) (backward), camera y = (0, 0, -1)
+    (down), camera z = (1, 0, 0) (right). R is not symmetric and the camera is off-centre,
+    so mixing up R and R^T or forgetting the position offset fails this test.
+    Ground point (X, Y): p_camera = R^T (p - t) = (0.9 - Y, 1.0, X - 0.95), so
+    u = 80 + 100 (0.9 - Y) / (X - 0.95) and v = 60 + 100 / (X - 0.95).
+    - (2.95, 0.9): u = 80, v = 110.
+    - (3.45, 0.4): u = 80 + 100 * 0.5 / 2.5 = 100, v = 60 + 100 / 2.5 = 100.
+    """
+    T = pose((0, -1, 0), (0, 0, -1), (1, 0, 0), (0.95, 0.9, 1.0))
+    camera = CameraCalibration("pinhole", PINHOLE_K, np.zeros(5), SMALL_SIZE, T)
+    projector = GroundProjector(CalibrationFile(cameras={CameraId.RIGHT: camera}))
+    right = CameraId.RIGHT
+    assert projector.ground_to_pixel(right, (2.95, 0.9)) == pytest.approx((80.0, 110.0))
+    assert projector.ground_to_pixel(right, (3.45, 0.4)) == pytest.approx((100.0, 100.0))
+    assert projector.pixel_to_ground(right, (80.0, 110.0)) == pytest.approx((2.95, 0.9))
+    assert projector.pixel_to_ground(right, (100.0, 100.0)) == pytest.approx((3.45, 0.4))
+
+
 @pytest.mark.parametrize("lens_model", ["fisheye", "pinhole"])
 @pytest.mark.parametrize("camera_id", list(CameraId))
 def test_round_trip_ground_pixel_ground(lens_model, camera_id):
