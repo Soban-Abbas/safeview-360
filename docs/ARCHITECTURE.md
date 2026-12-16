@@ -30,6 +30,9 @@ Detection runs on raw frames so an object can raise an alarm even if it is hidde
 ## Coordinate conventions (ours)
 - **Vehicle frame:** origin on the ground at the centre of the car footprint (middle of length and width).
   X to the right, Y forward, Z up. Units: meters.
+- **Camera frame:** the OpenCV one: x right, y down, z forward (viewing direction).
+  `T_vehicle_camera` maps a point from the camera frame into the vehicle frame. Worked example in
+  `docs/modules/B-calibration.md`.
 - **Bird's-eye image:** a fixed scale `pixels_per_meter` (from config); the car is drawn at the centre.
 - Importers convert from dataset conventions to ours. Conventions of a dataset are documented in
   `docs/DATASET.md` and verified by a test (see task B2).
@@ -65,7 +68,8 @@ safeview-360/
 - `io.base.FrameSource`: `frames() -> Iterator[FrameSet]`, `camera_ids`, `frame_size`, `close()`.
 - `calibration.model.CalibrationFile`: per camera `lens_model` (`fisheye` or `pinhole`),
   `K` (3x3), `D` (distortion), `image_size`, `T_vehicle_camera` (4x4, camera pose in vehicle frame),
-  plus `schema_version`. `load(path)`, `save(path)`, `validate()`.
+  plus `schema_version` and an optional `description` (text). `load(path)`, `save(path)`,
+  `validate()`.
 - `vehicle.profile.VehicleProfile`: `name`, `length_m`, `width_m`, `height_m`, `wheelbase_m`,
   `front_overhang_m`, `rear_overhang_m`, `zones`, `suggested_camera_mounts`.
 - `geometry.ground_projection.GroundProjector`: `pixel_to_ground(camera, xy) -> (x_m, y_m)` and

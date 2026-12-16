@@ -20,3 +20,4 @@ Agents: when the team decides something that changes the plan, add it here.
 | 2026-12-11 | Dev mode for the 4 GB laptop; heavy runs and the final demo on the 16 GB laptop | Hardware limits | Soban |
 | 2026-12-16 | Only Soban is coding for now; Soban owns all modules | Team situation | Soban |
 | 2026-12-16 | Configs are JSON only (`core/config.py`); YAML can be added later if needed | Avoids an extra dependency | Soban |
+| 2026-12-16 | Calibration file: JSON, schema_version 1; camera frame is OpenCV (x right, y down, z forward); `T_vehicle_camera` maps camera points into the vehicle frame | One fixed convention for importers (B2) and projection (B4) | Soban (B1) |

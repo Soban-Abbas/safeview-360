@@ -16,7 +16,7 @@ It produces a `CalibrationFile`; everything else only reads that file.
 ## Tasks
 | ID | Task | Done when | Status |
 |---|---|---|---|
-| B1 | `CalibrationFile` schema (see ARCHITECTURE), `load`, `save`, `validate`, schema version | Round-trip test; validation errors are clear | TODO |
+| B1 | `CalibrationFile` schema (see ARCHITECTURE), `load`, `save`, `validate`, schema version | Round-trip test; validation errors are clear | DONE |
 | B2 | AVM-SLAM importer: `stitch.json` -> `CalibrationFile`. FIRST resolve the open questions in `docs/DATASET.md` by code (undistort test, camera positions). Document the answers | Test: front camera is in front of the car, left is on the left, etc. | TODO |
 | B3 | Undistort helper + `scripts/show_undistort.py` to see the result on a dataset frame | Straight lines look straight (checked by eye, noted in PR) | TODO |
 | B4 | `GroundProjector`: pixel to ground (meters) and back, per camera, from a `CalibrationFile` | Round-trip error test; works for fisheye and pinhole | TODO |
@@ -28,11 +28,45 @@ It produces a `CalibrationFile`; everything else only reads that file.
 | F1a | `VehicleProfile` schema, loader, `configs/vehicles/` with 5 to 10 presets (public official dimensions only; write the source in a comment) and a "custom" builder | Tests; values in meters | TODO |
 | F1b | Suggested camera mount positions per profile used as the initial guess for extrinsic calibration | Calibration converges from the guess in the Blender test | TODO |
 
+## Calibration file format (B1)
+Code: `calibration/model.py` (`CalibrationFile`). Example with fake values: `configs/calibration_example.json`.
+A JSON file; numbers are plain lists (one matrix row per line). `load()` and `save()` both run `validate()`.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `schema_version` | whole number | File format version. Supported: `1` |
+| `description` | text (optional) | Free note for humans, e.g. where the numbers came from |
+| `cameras` | object | One entry per camera: `front`, `back`, `left`, `right` (all four required) |
+| `cameras.<name>.lens_model` | `"fisheye"` or `"pinhole"` | OpenCV lens model |
+| `cameras.<name>.image_size` | `[width, height]` | Pixels; the size K belongs to |
+| `cameras.<name>.K` | 3x3 list | Intrinsics in pixels `[[fx,0,cx],[0,fy,cy],[0,0,1]]`; fx, fy > 0, last row exactly `0 0 1`, invertible |
+| `cameras.<name>.D` | list | Distortion. Fisheye: exactly 4. Pinhole: 4, 5, 8, 12 or 14 |
+| `cameras.<name>.T_vehicle_camera` | 4x4 list | Rigid transform camera -> vehicle frame (meters): `p_vehicle = T @ p_camera`. Rotation orthonormal with det +1, last row `0 0 0 1` (tolerance 1e-3, so 4-decimal values pass) |
+
+Camera frame is the OpenCV one: x right, y down, z forward (viewing direction).
+Vehicle frame: see `docs/ARCHITECTURE.md` (X right, Y forward, Z up, origin on the ground at the car centre).
+
+**Worked example (check by hand), front camera of `configs/calibration_example.json`:**
+```
+T_vehicle_camera = [[1,  0, 0, 0.0],      R = first 3x3, t = last column = (0, 2.3, 0.6)
+                    [0,  0, 1, 2.3],
+                    [0, -1, 0, 0.6],
+                    [0,  0, 0, 1  ]]
+```
+- The columns of R are the camera axes written in the vehicle frame:
+  x_cam -> (1, 0, 0) (right), y_cam -> (0, 0, -1) (down), z_cam -> (0, 1, 0) (forward).
+  So the camera looks forward, level with the ground.
+- t is the camera position: 2.3 m in front of the car centre, 0.6 m above the ground.
+- A point 1 m in front of the lens, `p_cam = (0, 0, 1)`:
+  `p_vehicle = R @ p_cam + t = (0, 1, 0) + (0, 2.3, 0.6) = (0, 3.3, 0.6)`.
+
 ## Notes
 - Do not claim real-camera calibration was tested unless it was. B9 uses virtual cameras.
 - Put the checkerboard size (squares, square length in meters) and marker layout in the calibration CLI help.
 
 ## Status and next task
 - Owner: Soban
-- Next task: B1
+- B1 DONE (2026-12-16): `CalibrationFile` in `calibration/model.py`, checks in `calibration/validation.py`,
+  per-camera dataclass in `calibration/camera.py`, example `configs/calibration_example.json`.
+- Next task: B2 (AVM-SLAM importer). It must write a `CalibrationFile` in the conventions above.
 - Notes / blockers: none
