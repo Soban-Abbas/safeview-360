@@ -16,6 +16,7 @@ from safeview360.core.types import CameraId
 from safeview360.geometry.ground_projection import GroundProjector
 
 from fake_calibration import PINHOLE_K, SMALL_SIZE, four_cameras, pose
+from painted_ground import away_from_sky, ground_pattern, render_raw_image
 
 # Canvas for the fake car (cameras at most 2.3 m from the centre): 20 px/m, 12 m x 16 m.
 CAR_CANVAS = BirdseyeCanvas(20.0, -6.0, 6.0, -8.0, 8.0)
@@ -40,32 +41,6 @@ def straight_down_front_camera() -> CalibrationFile:
     T = pose((1, 0, 0), (0, -1, 0), (0, 0, -1), (0.0, 0.0, 2.0))
     camera = CameraCalibration("pinhole", PINHOLE_K, np.zeros(5), SMALL_SIZE, T)
     return CalibrationFile(cameras={CameraId.FRONT: camera})
-
-
-def ground_pattern(x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """A smooth colour pattern painted on the ground, different along X and Y.
-
-    Blue changes with X, green with Y, red is fixed. Not symmetric, so a left/right or
-    front/back mix-up gives very different colours. Output: float array (..., 3) in 0..255.
-    """
-    blue = 128 + 100 * np.sin(1.3 * x + 0.2)
-    green = 128 + 100 * np.sin(0.9 * y + 0.4)
-    red = np.full_like(x, 60.0)
-    return np.stack([blue, green, red], axis=-1)
-
-
-def render_raw_image(calibration: CalibrationFile, camera_id: CameraId) -> np.ndarray:
-    """Fake raw camera image of the painted ground: each pixel shows the ground it looks at.
-
-    Pixels that do not see the ground (sky) are 0. Output: uint8 (height, width, 3).
-    """
-    width, height = calibration.cameras[camera_id].image_size
-    u, v = np.meshgrid(np.arange(width, dtype=float), np.arange(height, dtype=float))
-    pixels = np.stack([u.ravel(), v.ravel()], axis=1)
-    ground = GroundProjector(calibration).pixels_to_ground(camera_id, pixels)
-    colours = ground_pattern(ground[:, 0], ground[:, 1])
-    colours[np.isnan(ground[:, 0])] = 0
-    return np.round(colours).astype(np.uint8).reshape(height, width, 3)
 
 
 def test_straight_down_maps_checked_by_hand():
@@ -107,7 +82,7 @@ def test_every_camera_puts_the_ground_in_the_right_place(lens_model, camera_id):
     warped = warp_to_canvas(render_raw_image(calibration, camera_id), maps).astype(float)
     X, Y = CAR_CANVAS.pixel_centres_to_ground()
     # Skip canvas pixels whose raw pixel is next to the sky (interpolation mixes in black).
-    inner = _away_from_sky(calibration, camera_id, maps)
+    inner = away_from_sky(calibration, camera_id, maps)
     assert inner.sum() >= 200  # the camera fills a good part of the canvas
     error = np.abs(warped - ground_pattern(X, Y))[inner]
     assert error.mean() < MEAN_COLOUR_TOLERANCE
@@ -176,19 +151,3 @@ def _canvas_pixel(point) -> tuple:
     u = int(np.floor((x - CAR_CANVAS.x_min_m) * scale))
     v = int(np.floor((CAR_CANVAS.y_max_m - y) * scale))
     return u, v
-
-
-def _away_from_sky(calibration, camera_id, maps) -> np.ndarray:
-    """Valid canvas pixels whose raw pixel and its neighbours all see the ground.
-
-    Why: bilinear interpolation next to a sky pixel (painted 0) mixes black into the colour,
-    which is correct behaviour but not what this test is about.
-    """
-    raw = render_raw_image(calibration, camera_id)
-    sky = np.all(raw == 0, axis=2)
-    height, width = sky.shape
-    u0 = np.clip(np.floor(maps.map_x).astype(int), 0, width - 1)
-    v0 = np.clip(np.floor(maps.map_y).astype(int), 0, height - 1)
-    u1, v1 = np.minimum(u0 + 1, width - 1), np.minimum(v0 + 1, height - 1)
-    near_sky = sky[v0, u0] | sky[v0, u1] | sky[v1, u0] | sky[v1, u1]
-    return maps.valid & ~near_sky
