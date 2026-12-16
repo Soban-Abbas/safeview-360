@@ -4,7 +4,7 @@
 The core pipeline knows only three inputs. Nothing else is allowed to be hard-coded.
 
 1. **FrameSource**: gives a synchronized set of 4 frames (`FrameSet`) plus a timestamp.
-   Implementations: `ImageSequenceSource` (AVM-SLAM style PNG folders), `VideoFileSource`
+   Implementations: `ImageSequenceSource` (AVM-SLAM style image folders), `VideoFileSource`
    (4 video files), `LiveCameraSource` (USB cameras, later). Same interface for all.
 2. **Calibration file** (our own JSON format, `CalibrationFile`): for each camera, the lens model,
    intrinsics, distortion, and pose in the vehicle frame. Created by our calibration tool, or
