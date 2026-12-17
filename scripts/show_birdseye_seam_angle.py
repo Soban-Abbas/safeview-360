@@ -34,7 +34,7 @@ from show_ground_points import is_inside_repo, load_calibration, save_image
 
 from safeview360.birdseye.blend import build_stitch_weights, stitch
 from safeview360.birdseye.canvas import load_canvas
-from safeview360.birdseye.seam_adjust import seams_with_angles, update_corner_weights
+from safeview360.birdseye.seam_adjust import seams_with_angles, update_weights
 from safeview360.birdseye.seam_fixed import CORNER_NAMES, camera_regions, load_seam_config
 from safeview360.birdseye.seam_overlap import CornerOverlap, corner_overlaps, load_seam_limits
 from safeview360.birdseye.warp import build_ground_warp_maps, warp_to_canvas
@@ -106,18 +106,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             f"{name:<11} fixed {overlap.fixed_angle_deg:5.1f}, "
             f"allowed {overlap.min_angle_deg:5.1f} to {overlap.max_angle_deg:5.1f} degrees"
         )
-    angles = dict(args.angles)
     try:
-        moved = seams_with_angles(fixed, angles, overlaps)
+        moved = seams_with_angles(fixed, dict(args.angles), overlaps)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
     fixed_weights = build_stitch_weights(
         camera_regions(fixed, canvas), valid, fixed.blend_width_m, canvas.pixels_per_meter
     )
-    moved_weights = fixed_weights
-    for name in angles:
-        moved_weights = update_corner_weights(moved_weights, moved, valid, canvas, name)
+    moved_weights = update_weights(fixed_weights, fixed, moved, valid, canvas)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     source = ImageSequenceSource.from_config_file(args.root, args.config)
