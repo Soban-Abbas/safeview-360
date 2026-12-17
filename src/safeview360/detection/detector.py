@@ -37,6 +37,20 @@ class Detection:
     ground_xy_m: Optional[Tuple[float, float]] = None
 
 
+def check_frame(frame: np.ndarray) -> None:
+    """Raise ValueError if `frame` is not a normal colour image (height, width, 3) of uint8.
+
+    Why: a model can accept a grey or float image and simply find nothing. That looks like
+    "the road is empty", which is dangerous, so every detector calls this first.
+    """
+    if not isinstance(frame, np.ndarray):
+        raise ValueError(f"Frame must be a numpy image, got {type(frame).__name__}")
+    if frame.ndim != 3 or frame.shape[2] != 3 or frame.size == 0:
+        raise ValueError(f"Frame must have shape (height, width, 3), got {frame.shape}")
+    if frame.dtype != np.uint8:
+        raise ValueError(f"Frame must be uint8 (0 to 255), got {frame.dtype}")
+
+
 class Detector(ABC):
     """Something that finds objects in a camera frame.
 
@@ -46,7 +60,10 @@ class Detector(ABC):
 
     @abstractmethod
     def detect(self, frame: np.ndarray) -> List[Detection]:
-        """Find the objects in one raw BGR frame (height, width, 3). Empty list = none found."""
+        """Find the objects in one raw BGR frame (height, width, 3).
+
+        Empty list = nothing found. A wrong kind of frame is a ValueError (use check_frame).
+        """
 
     def detect_batch(self, frames: Sequence[np.ndarray]) -> List[List[Detection]]:
         """Find the objects in several frames: one result list per frame, in the same order.

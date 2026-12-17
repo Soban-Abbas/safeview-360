@@ -8,7 +8,7 @@ from typing import List
 
 import numpy as np
 
-from safeview360.detection.detector import Detection, Detector
+from safeview360.detection.detector import Detection, Detector, check_frame
 
 # Pixels brighter than this (0 to 255) belong to the fake object.
 BRIGHT = 200
@@ -19,6 +19,7 @@ class FakeDetector(Detector):
 
     def detect(self, frame: np.ndarray) -> List[Detection]:
         """Return one detection around the bright pixels, or an empty list if there are none."""
+        check_frame(frame)
         rows, columns = np.nonzero(frame.max(axis=2) > BRIGHT)
         if len(rows) == 0:
             return []

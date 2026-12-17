@@ -75,6 +75,25 @@ def test_no_frames_means_no_model_call():
     assert model.calls == []
 
 
+@pytest.mark.parametrize(
+    "bad_frame",
+    [
+        np.zeros((120, 160), dtype=np.uint8),
+        np.zeros((120, 160, 4), dtype=np.uint8),
+        np.zeros((120, 160, 3), dtype=np.float32),
+        np.zeros((0, 160, 3), dtype=np.uint8),
+        None,
+    ],
+    ids=["grey", "4 channels", "float", "empty", "None"],
+)
+def test_bad_frame_is_refused_before_the_model(bad_frame):
+    """A wrong frame must be an error, never "nothing found", also inside a batch."""
+    model = FakeYoloModel([[], []])
+    with pytest.raises(ValueError, match="Frame must"):
+        YoloDetector(CONFIG, model).detect_batch([black_image(), bad_frame])
+    assert model.calls == []
+
+
 def test_unknown_class_name_is_refused():
     """A typo in the config must not silently switch a class off."""
     with pytest.raises(ValueError, match="persn"):

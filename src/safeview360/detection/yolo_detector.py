@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Sequence
 
 import numpy as np
 
-from safeview360.detection.detector import Detection, Detector
+from safeview360.detection.detector import Detection, Detector, check_frame
 from safeview360.detection.detector_config import DetectorConfig
 
 logger = logging.getLogger(__name__)
@@ -70,7 +70,10 @@ class YoloDetector(Detector):
 
         Ultralytics shrinks each frame to input_size_px, drops weak and unwanted detections and
         scales the boxes back to the size of the raw frame.
+        Raises ValueError if a frame is not a normal colour image (check_frame).
         """
+        for frame in frames:
+            check_frame(frame)
         if len(frames) == 0:
             return []
         results = self._model.predict(
