@@ -50,6 +50,25 @@ def test_footprint_mask_checked_by_hand():
     np.testing.assert_array_equal(mask, expected)
 
 
+@pytest.mark.parametrize(
+    "width, first_col, last_col",
+    [
+        # 1.90 m car: edges at x = +-0.95 m. Pixel centre u has X = -7 + (u + 0.5) / 50, so
+        # X = -0.95 is u = 302 and X = 0.95 is u = 397, both exactly on the edge: 96 columns.
+        (1.90, 302, 397),
+        # 2.10 m car: edges at +-1.05 m -> u = 297 and u = 402, 106 columns.
+        (2.10, 297, 402),
+    ],
+)
+def test_pixel_centres_exactly_on_the_edge_are_inside(width, first_col, last_col):
+    """Hand-worked at 50 px/m, X -7..7 m: centres on the car edge count as car pixels."""
+    canvas = BirdseyeCanvas(50.0, -7.0, 7.0, -8.5, 8.5)
+    mask = car_footprint_mask(fake_profile(width=width), canvas)
+    cols = np.flatnonzero(mask.any(axis=0))
+    assert (cols[0], cols[-1]) == (first_col, last_col)
+    assert cols.size == last_col - first_col + 1
+
+
 def test_icon_covers_exactly_the_footprint_and_nothing_else():
     """Every footprint pixel gets an icon colour; every other pixel stays the same."""
     profile = fake_profile()
