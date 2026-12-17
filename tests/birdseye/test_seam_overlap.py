@@ -73,6 +73,8 @@ def test_repo_config_loads():
     [
         ({"seam_length_m": 0}, "seam_length_m"),
         ({"angle_step_deg": -1}, "angle_step_deg"),
+        ({"angle_step_deg": 60}, "angle_step_deg"),
+        ({"angle_step_deg": float("nan")}, "angle_step_deg"),
         ({"side_margin_deg": 45}, "side_margin_deg"),
         ({"side_margin_deg": 0}, "side_margin_deg"),
         ({"seam_length_m": "10"}, "seam_length_m"),

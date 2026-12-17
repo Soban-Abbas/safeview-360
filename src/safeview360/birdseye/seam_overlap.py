@@ -38,6 +38,10 @@ from safeview360.core.types import CameraId
 # Keys of the config. Keys starting with "_" (for example "_note") are comments.
 LIMIT_KEYS = ("seam_length_m", "angle_step_deg", "side_margin_deg")
 
+# Largest angle_step_deg we accept (degrees). The search only looks at whole steps, so a big
+# step could jump over a blind area. 2 degrees is 35 cm at the end of a 10 m seam.
+MAX_ANGLE_STEP_DEG = 2.0
+
 # Two angles closer than this (degrees) count as equal: angles are stored in radians, and
 # turning them back into degrees gives tiny rounding errors.
 ANGLE_TOLERANCE_DEG = 1e-6
@@ -49,7 +53,8 @@ class SeamLimits:
 
     - seam_length_m: the seam must stay in the overlap from the car corner up to this
       distance (or up to the canvas edge, if that is nearer), meters (> 0).
-    - angle_step_deg: step of the angle search, degrees (> 0).
+    - angle_step_deg: step of the angle search, degrees (> 0, at most MAX_ANGLE_STEP_DEG).
+      A blind area narrower than one step can still be missed.
     - side_margin_deg: smallest angle between the seam and a car side (> 0 and < 45).
     """
 
@@ -61,8 +66,11 @@ class SeamLimits:
         """Check the numbers so a bad config fails early with a clear message."""
         if not (math.isfinite(self.seam_length_m) and self.seam_length_m > 0):
             raise ValueError(f"seam_length_m must be > 0, got {self.seam_length_m}")
-        if not (math.isfinite(self.angle_step_deg) and self.angle_step_deg > 0):
-            raise ValueError(f"angle_step_deg must be > 0, got {self.angle_step_deg}")
+        if not 0 < self.angle_step_deg <= MAX_ANGLE_STEP_DEG:
+            raise ValueError(
+                f"angle_step_deg must be > 0 and at most {MAX_ANGLE_STEP_DEG}, "
+                f"got {self.angle_step_deg}"
+            )
         if not 0 < self.side_margin_deg < 45:
             raise ValueError(
                 f"side_margin_deg must be between 0 and 45, got {self.side_margin_deg}"
