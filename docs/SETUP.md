@@ -39,9 +39,13 @@ real detector work without it. On Windows this gives the CPU version of PyTorch.
 CPU version first to avoid the much bigger GPU packages:
 `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`.
 
-The weights (`yolov8s.pt`) are downloaded by Ultralytics to `data/models/` (ignored by git) the
-first time the detector runs; this needs internet once. Run commands from the repo root, because the path in
-`configs/detection.json` starts there. Input size, classes and confidence threshold are in the same file.
+The weights (`yolov8s.pt`, about 22 MB) are downloaded by Ultralytics from its GitHub releases
+(<https://github.com/ultralytics/assets/releases>) to `data/models/` (ignored by git) the first time the
+detector runs; this needs internet once. Without internet, download the file by hand and put it there.
+The weights path, input size, classes and confidence threshold are in `configs/detection.json`.
+
+Ultralytics sends anonymous usage statistics by default. Our code does not change this setting; turn it off
+once per computer with `yolo settings sync=False`.
 
 ```bash
 python scripts/show_detections.py --root data/avm_slam/data1 --config configs/avm_slam_data1.json --index 700 790
