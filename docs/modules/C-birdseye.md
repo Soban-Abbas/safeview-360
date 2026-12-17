@@ -15,7 +15,7 @@ the overlap so a tall object falls fully on one side.
 |---|---|---|---|
 | C1 | Per-camera ground warp into a common bird's-eye canvas (scale from config). Pixels outside a camera's view stay empty | Image of each camera placed correctly; test with synthetic calibration | DONE |
 | C2 | Fixed-seam stitch: a fixed seam angle per corner and a short blend | Full bird's-eye image from `data1`; compare by eye with the dataset `BEV` image | DONE |
-| C3 | Car icon at the right size from `VehicleProfile` (needs F1a), scale bar, and pixel/meter helpers | Car size matches the profile | TODO |
+| C3 | Car icon at the right size from `VehicleProfile` (needs F1a), scale bar, and pixel/meter helpers | Car size matches the profile | DONE |
 | C4 | Make the seam a parameter (angle inside the overlap per corner) and export the overlap region per corner | Test: changing the angle moves the seam | TODO |
 | C5 | Smart seam: take objects on the ground, choose the angle that keeps each object fully on one camera's side, with limits, smoothing and a small delay to avoid flicker | Works on a Blender scene with an object placed on a seam | TODO |
 | C6 | Comparison harness: run the SAME recorded frames through fixed and smart seam; write images and a metric "object visible near seam: yes/no" | Table for the report | TODO |
@@ -64,10 +64,32 @@ the overlap so a tall object falls fully on one side.
 - Limits (C2): flat ground and no car body model as in C1, so tall things (pillars, other
   cars) are stretched and can be cut or doubled at a seam (that is what C5 is for). The area
   under the car is neither hidden nor drawn (it shows the car body, and a black hole where no
-  camera sees; C3 draws the car icon). The seams do not look at the picture. The car corners
+  camera sees; C3 now draws the car icon). The seams do not look at the picture. The car corners
   are in the seam config, not yet taken from `VehicleProfile` (C3).
-- Next task: C3 (car icon from `VehicleProfile`, scale bar, pixel/meter helpers). F1a is DONE:
-  use `VehicleProfile.load("configs/vehicles/avm_slam_data1.json")` and `footprint_corners_m()`
-  for the car rectangle. Taking the seam corners from the profile is a later task (keep
-  `configs/seam_fixed.json` as it is in C3 unless the task says otherwise).
+- C3 DONE (2026-12-17): pixel/meter helpers on `BirdseyeCanvas` (`meters_to_pixels`,
+  `pixels_to_meters`, `ground_to_pixel`, `pixel_to_ground`; positions are measured from the
+  image's top-left EDGE, so the centre of pixel (0, 0) is (0.5, 0.5)). `birdseye/car_icon.py`
+  (`build_car_icon(profile, canvas)` once per run, then `draw_car_icon(image, icon)` per frame):
+  a generic top-down car drawn in code (rounded body, windscreen, rear window, wheel hints at
+  the profile's axle positions, head lights at the front and tail lights at the back; no real
+  car picture, no logo). Every shape is a part of the profile's length or width, so the icon
+  follows any car and any scale. It covers EXACTLY the canvas pixels whose centre lies inside
+  `footprint_corners_m()` (`car_footprint_mask`; a centre exactly on the edge counts as
+  inside, with a 1e-6 m tolerance against float rounding); every other pixel is unchanged.
+  `birdseye/scale_bar.py` (`draw_scale_bar`): white bar in the bottom-left corner, length
+  `round(length_m x pixels_per_meter)` pixels, label "2 m"; the length is chosen from
+  0.5/1/2/5/10/20 m (longest that takes at most a quarter of the canvas width) unless given.
+  If the bar or its label does not fit the image (width or height), it raises a clear error.
+  Check: `scripts/show_birdseye_car.py` (stitch, stitch with car and scale bar, zoomed
+  before | after; outside the repo). data1 frames 700 and 750, canvas 95 px/m 1354 x 1632,
+  profile `configs/vehicles/avm_slam_data1.json`: the black hole and the smeared car body
+  under the car are hidden, the icon points forward and is centred on the car.
+- Limits (C3): the icon hides ONLY the footprint. Outside it the flat-ground warp still shows
+  the car body stretched outward: a thin strip in front of the front bumper and behind the
+  rear bumper is visible on data1 frames 700 and 750, and the car sides seen by the side
+  cameras can look stretched near the car. Tall objects are stretched as before (C1/C2).
+  The icon is not anti-aliased (edges are on whole pixels). Wheel hints are always drawn at
+  the body sides (only for looks); `track_width_m` is not used. The seam corners are still
+  in `configs/seam_fixed.json`, not taken from the profile (later task, unchanged in C3).
+- Next task: C4 (seam angle as a parameter per corner, export the overlap region per corner).
 - Notes / blockers: none
