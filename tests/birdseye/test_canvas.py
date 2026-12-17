@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from safeview360.birdseye.canvas import BirdseyeCanvas, canvas_from_dict, load_canvas
@@ -94,3 +95,41 @@ def test_default_config_in_repo_is_valid():
     canvas = load_canvas(REPO_ROOT / "configs" / "birdseye.json")
     assert canvas.x_min_m < 0 < canvas.x_max_m
     assert canvas.y_min_m < 0 < canvas.y_max_m
+
+
+def test_meters_and_pixels_convert_with_the_scale():
+    """At 10 px/m: 2.5 m is 25 px and 7 px is 0.7 m."""
+    canvas = small_canvas()
+    assert canvas.meters_to_pixels(2.5) == pytest.approx(25.0)
+    assert canvas.pixels_to_meters(7.0) == pytest.approx(0.7)
+
+
+def test_ground_to_pixel_checked_by_hand():
+    """Ground corner (x_min, y_max) is the top-left image edge (0, 0); the origin is
+    2 m right of x_min and 4 m below y_max: (20, 40) pixels at 10 px/m."""
+    canvas = small_canvas()
+    assert canvas.ground_to_pixel(-2.0, 4.0) == pytest.approx((0.0, 0.0))
+    assert canvas.ground_to_pixel(0.0, 0.0) == pytest.approx((20.0, 40.0))
+    assert canvas.ground_to_pixel(3.0, -1.0) == pytest.approx((50.0, 50.0))
+
+
+def test_ground_to_pixel_matches_pixel_centres():
+    """The centre of every pixel maps back to (column + 0.5, row + 0.5)."""
+    canvas = small_canvas()
+    X, Y = canvas.pixel_centres_to_ground()
+    u, v = canvas.ground_to_pixel(X, Y)
+    rows, cols = np.mgrid[0:50, 0:50]
+    np.testing.assert_allclose(u, cols + 0.5, atol=1e-9)
+    np.testing.assert_allclose(v, rows + 0.5, atol=1e-9)
+
+
+def test_pixel_to_ground_is_the_inverse():
+    """pixel_to_ground(ground_to_pixel(p)) == p, for numbers and arrays."""
+    canvas = small_canvas()
+    x, y = canvas.pixel_to_ground(*canvas.ground_to_pixel(1.23, -0.45))
+    assert (x, y) == pytest.approx((1.23, -0.45))
+    xs = np.array([-1.5, 0.0, 2.2])
+    ys = np.array([3.0, 0.1, -0.9])
+    back = canvas.pixel_to_ground(*canvas.ground_to_pixel(xs, ys))
+    np.testing.assert_allclose(back[0], xs)
+    np.testing.assert_allclose(back[1], ys)
