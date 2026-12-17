@@ -16,7 +16,7 @@ the overlap so a tall object falls fully on one side.
 | C1 | Per-camera ground warp into a common bird's-eye canvas (scale from config). Pixels outside a camera's view stay empty | Image of each camera placed correctly; test with synthetic calibration | DONE |
 | C2 | Fixed-seam stitch: a fixed seam angle per corner and a short blend | Full bird's-eye image from `data1`; compare by eye with the dataset `BEV` image | DONE |
 | C3 | Car icon at the right size from `VehicleProfile` (needs F1a), scale bar, and pixel/meter helpers | Car size matches the profile | DONE |
-| C4 | Make the seam a parameter (angle inside the overlap per corner) and export the overlap region per corner | Test: changing the angle moves the seam | TODO |
+| C4 | Make the seam a parameter (angle inside the overlap per corner) and export the overlap region per corner | Test: changing the angle moves the seam | DONE |
 | C5 | Smart seam: take objects on the ground, choose the angle that keeps each object fully on one camera's side, with limits, smoothing and a small delay to avoid flicker | Works on a Blender scene with an object placed on a seam | TODO |
 | C6 | Comparison harness: run the SAME recorded frames through fixed and smart seam; write images and a metric "object visible near seam: yes/no" | Table for the report | TODO |
 
@@ -91,5 +91,29 @@ the overlap so a tall object falls fully on one side.
   The icon is not anti-aliased (edges are on whole pixels). Wheel hints are always drawn at
   the body sides (only for looks); `track_width_m` is not used. The seam corners are still
   in `configs/seam_fixed.json`, not taken from the profile (later task, unchanged in C3).
-- Next task: C4 (seam angle as a parameter per corner, export the overlap region per corner).
+- C4 DONE (2026-12-17): the seam angle is a parameter per corner; nothing chooses it yet (C5).
+  `birdseye/seam_overlap.py` (`corner_overlaps(config, canvas, valid, limits)`, once per run)
+  gives per corner a `CornerOverlap`: the two cameras, the overlap `mask` (both `valid`, between
+  the two car sides at the corner) and the smallest and largest allowed angle
+  (`allows`, `clamp_angle_deg`). The range is searched from the fixed angle outward and stops
+  where the seam line would leave the overlap; if there is no overlap only the fixed angle is
+  allowed. Settings: `configs/seam_overlap.json` (checked seam length, search step, margin to
+  the car sides). `birdseye/seam_adjust.py`: `seams_with_angles(config, {corner: degrees},
+  overlaps)` gives a new seam config (an angle outside the range is an error), and
+  `update_corner_weights(...)` rebuilds the stitch weights of that corner only, equal to a full
+  rebuild in the tests. Measured on Soban's laptop, 700 x 850 canvas: 41 ms for one corner, full
+  rebuild 175 ms, `stitch` itself 83 ms per frame. The fixed seam (C2) is unchanged.
+  Check: `scripts/show_birdseye_seam_angle.py` (fixed | turned by hand, with and without seam
+  lines, overlap image; outside the repo). data1: both cameras see the whole corner area at all
+  4 corners, so the margin sets the range (5 to 85 degrees from the car side). Frames 700 and
+  750: floor lines continue across the turned seams, no black holes. Frame 790: with the back
+  seams at 190 and 350 degrees the two parked cars behind are no longer cut.
+- Limits (C4): the overlap uses `valid`, so ground hidden by the car body or by a tall object
+  and dark fisheye corners still count as seen. Flat ground and no car body model as in C1. A
+  seam nearly parallel to the front bumper shows a longer strip of stretched car body beside
+  the bumper. The allowed seam must be seen by both cameras up to `seam_length_m`; further out
+  the C2 fallback still fills every pixel some camera sees.
+- Next task: C5 (smart seam, `seam_smart.py`). It needs D1 and D2 (detections on the ground),
+  which are not built yet, and a Blender scene (G) for its "done when". It should ask for an angle,
+  use `clamp_angle_deg`, and call `update_corner_weights` only for a corner whose angle changed.
 - Notes / blockers: none
