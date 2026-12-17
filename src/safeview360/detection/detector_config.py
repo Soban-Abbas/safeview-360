@@ -6,7 +6,7 @@ are settings, never hard-coded. This file does not need YOLO, so a bad config is
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
@@ -89,5 +89,11 @@ def detector_config_from_dict(data: Dict[str, Any]) -> DetectorConfig:
 
 
 def load_detector_config(path: str | Path) -> DetectorConfig:
-    """Load the detector settings from a JSON config file (for example configs/detection.json)."""
-    return detector_config_from_dict(load_json_config(path))
+    """Load the detector settings from a JSON config file (for example configs/detection.json).
+
+    A relative weights path is read from the folder of the config file and turned into a full
+    path. Why: otherwise running from another folder would download a second copy there.
+    """
+    config = detector_config_from_dict(load_json_config(path))
+    weights = (Path(path).resolve().parent / config.weights).resolve()
+    return replace(config, weights=str(weights))

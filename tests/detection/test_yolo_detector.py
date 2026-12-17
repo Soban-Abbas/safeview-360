@@ -5,6 +5,7 @@ missing (always the case in CI), and it never downloads anything.
 """
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -121,9 +122,8 @@ def test_failed_download_tells_what_to_do(monkeypatch):
 def test_real_model_finds_nothing_in_a_black_image():
     """The real weights load and run; skipped if they are not on this computer."""
     config = load_detector_config(REPO_ROOT / "configs" / "detection.json")
-    weights = REPO_ROOT / config.weights
-    if not weights.exists():
+    if not Path(config.weights).exists():
         pytest.skip("YOLO weights are not downloaded")
     pytest.importorskip("ultralytics")
-    real = DetectorConfig(str(weights), 320, config.confidence_threshold, config.classes)
+    real = replace(config, input_size_px=320)
     assert YoloDetector(real).detect(black_image()) == []

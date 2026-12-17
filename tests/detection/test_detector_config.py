@@ -1,5 +1,6 @@
 """Tests for detection/detector_config.py: the shipped config and every kind of bad value."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -26,8 +27,22 @@ def test_shipped_config_is_valid_and_cpu_only():
     """configs/detection.json loads, runs on the CPU and keeps the classes of the spec."""
     config = load_detector_config(CONFIG_PATH)
     assert config.device == "cpu"
-    assert config.weights.endswith("yolov8s.pt")
     assert set(config.classes) == {"person", "bicycle", "car", "motorcycle", "bus", "truck"}
+
+
+def test_weights_path_does_not_depend_on_the_current_folder(monkeypatch, tmp_path):
+    """The weights stay in data/models of the repo, wherever the program is started."""
+    monkeypatch.chdir(tmp_path)
+    expected = CONFIG_PATH.parents[1] / "data" / "models" / "yolov8s.pt"
+    assert Path(load_detector_config(CONFIG_PATH).weights) == expected
+
+
+def test_absolute_weights_path_is_kept(tmp_path):
+    """A full path in the config is used as it is."""
+    weights = tmp_path / "models" / "my.pt"
+    config_path = tmp_path / "detection.json"
+    config_path.write_text(json.dumps({**_good(), "weights": str(weights)}), encoding="utf-8")
+    assert Path(load_detector_config(config_path).weights) == weights.resolve()
 
 
 def test_device_defaults_to_cpu_and_notes_are_ignored():
