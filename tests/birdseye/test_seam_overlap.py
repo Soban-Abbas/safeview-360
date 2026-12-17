@@ -46,20 +46,22 @@ def all_valid() -> dict:
     return {camera_id: np.ones((height, width), bool) for camera_id in CameraId}
 
 
-def angle_from_front_right_corner() -> np.ndarray:
-    """Angle (degrees, -180..180) of every canvas pixel seen from the front-right corner."""
+def angle_from_corner(corner: str) -> np.ndarray:
+    """Angle (degrees, 0..360) of every canvas pixel seen from a car corner."""
     X, Y = CANVAS.pixel_centres_to_ground()
-    return np.degrees(np.arctan2(Y - 2.0, X - 1.0))
+    x0, y0 = SEAMS.corners[corner].origin_m
+    return np.degrees(np.arctan2(Y - y0, X - x0)) % 360
 
 
-def near_front_right_corner() -> np.ndarray:
-    """True within 1 m of the front-right corner.
+def near_corner(corner: str) -> np.ndarray:
+    """True within 1 m of a car corner.
 
     Why: so close to the corner one pixel covers many degrees, so an angle limit drawn on
     pixels is only sharp further out. The tests let both cameras see this small area.
     """
     X, Y = CANVAS.pixel_centres_to_ground()
-    return np.hypot(X - 1.0, Y - 2.0) < 1.0
+    x0, y0 = SEAMS.corners[corner].origin_m
+    return np.hypot(X - x0, Y - y0) < 1.0
 
 
 def test_repo_config_loads():
@@ -126,20 +128,35 @@ def test_mask_is_the_corner_area_seen_by_both():
     np.testing.assert_array_equal(mask, (X > 1) & (Y > 2) & (X < 4) & (Y < 6))
 
 
-def test_limited_view_limits_the_angles():
-    """Front sees only above 20 degrees, right only below 70: the seam stays in between."""
-    angle = angle_from_front_right_corner()
-    near = near_front_right_corner()
+@pytest.mark.parametrize(
+    "corner, start_deg, clockwise, counter_clockwise",
+    [
+        ("front_right", 0, CameraId.RIGHT, CameraId.FRONT),
+        ("front_left", 90, CameraId.FRONT, CameraId.LEFT),
+        ("back_left", 180, CameraId.LEFT, CameraId.BACK),
+        ("back_right", 270, CameraId.BACK, CameraId.RIGHT),
+    ],
+)
+def test_limited_view_limits_the_angles(corner, start_deg, clockwise, counter_clockwise):
+    """One camera sees only from 20 degrees on, the other only up to 60: the seam stays between.
+
+    The angles count from the first car side of the corner. 20 and 60 are not symmetric
+    around the middle (45), so a flipped direction would fail.
+    """
+    angle = angle_from_corner(corner) - start_deg
+    near = near_corner(corner)
     valid = all_valid()
-    valid[CameraId.FRONT] = (angle > 20) | near
-    valid[CameraId.RIGHT] = (angle < 70) | near
-    overlap = corner_overlaps(SEAMS, CANVAS, valid, LIMITS)["front_right"]
-    assert 20 <= overlap.min_angle_deg <= 25
-    assert 65 <= overlap.max_angle_deg <= 70
-    assert overlap.allows(45) and not overlap.allows(15) and not overlap.allows(float("nan"))
-    assert overlap.clamp_angle_deg(0) == overlap.min_angle_deg
-    assert overlap.clamp_angle_deg(90) == overlap.max_angle_deg
-    assert overlap.clamp_angle_deg(50) == 50
+    valid[counter_clockwise] = (angle > 20) | near
+    valid[clockwise] = (angle < 60) | near
+    # Only this corner is checked; the masks make no sense for the other corners.
+    overlap = corner_overlaps(SEAMS, CANVAS, valid, LIMITS)[corner]
+    assert 20 <= overlap.min_angle_deg - start_deg <= 25
+    assert 55 <= overlap.max_angle_deg - start_deg <= 60
+    assert overlap.allows(start_deg + 45) and not overlap.allows(start_deg + 15)
+    assert not overlap.allows(float("nan"))
+    assert overlap.clamp_angle_deg(start_deg) == overlap.min_angle_deg
+    assert overlap.clamp_angle_deg(start_deg + 90) == overlap.max_angle_deg
+    assert overlap.clamp_angle_deg(start_deg + 50) == start_deg + 50
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
@@ -151,9 +168,9 @@ def test_clamping_a_value_that_is_no_angle_gives_the_fixed_angle(bad):
 
 def test_search_stops_at_a_gap():
     """Right is blind between 55 and 60 degrees: angles behind the gap are not allowed."""
-    angle = angle_from_front_right_corner()
+    angle = angle_from_corner("front_right")
     valid = all_valid()
-    valid[CameraId.RIGHT] = ~((angle > 55) & (angle < 60)) | near_front_right_corner()
+    valid[CameraId.RIGHT] = ~((angle > 55) & (angle < 60)) | near_corner("front_right")
     overlap = corner_overlaps(SEAMS, CANVAS, valid, LIMITS)["front_right"]
     assert 50 <= overlap.max_angle_deg <= 55
 
