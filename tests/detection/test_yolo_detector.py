@@ -107,6 +107,17 @@ def test_missing_ultralytics_tells_how_to_install(monkeypatch):
         load_yolo_model("yolov8s.pt")
 
 
+def test_failed_download_tells_what_to_do(monkeypatch):
+    """Without internet the error says where to get the file and where to save it."""
+
+    def offline(weights):
+        raise ConnectionError("offline")
+
+    monkeypatch.setitem(sys.modules, "ultralytics", SimpleNamespace(YOLO=offline))
+    with pytest.raises(ConnectionError, match="ultralytics/assets.*models/yolov8s.pt"):
+        load_yolo_model("models/yolov8s.pt")
+
+
 def test_real_model_finds_nothing_in_a_black_image():
     """The real weights load and run; skipped if they are not on this computer."""
     config = load_detector_config(REPO_ROOT / "configs" / "detection.json")

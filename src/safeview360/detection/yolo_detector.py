@@ -8,6 +8,7 @@ it. Everything specific to YOLO stays in this file.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
 import numpy as np
@@ -17,13 +18,18 @@ from safeview360.detection.detector_config import DetectorConfig
 
 logger = logging.getLogger(__name__)
 
+# Where Ultralytics publishes its official model files (shown when a download fails).
+WEIGHTS_PAGE = "https://github.com/ultralytics/assets/releases"
+
 
 def load_yolo_model(weights: str) -> Any:
     """Load a YOLO model file with Ultralytics.
 
     If the file does not exist and has an official name (for example yolov8s.pt), Ultralytics
-    downloads it to that path. This needs internet once; later runs use the saved file.
-    Raises ImportError with the install command if Ultralytics is missing.
+    downloads it to that path from its GitHub releases (ultralytics/assets). This needs
+    internet once; later runs use the saved file.
+    Raises ImportError with the install command if Ultralytics is missing, and ConnectionError
+    saying where to put the file by hand if the download fails.
     """
     try:
         from ultralytics import YOLO
@@ -31,7 +37,13 @@ def load_yolo_model(weights: str) -> Any:
         raise ImportError(
             'The YOLO detector needs Ultralytics. Install it with: pip install -e ".[detection]"'
         ) from e
-    return YOLO(weights)
+    try:
+        return YOLO(weights)
+    except ConnectionError as e:
+        raise ConnectionError(
+            f"Could not download the YOLO weights (no internet?). Download "
+            f"{Path(weights).name} by hand from {WEIGHTS_PAGE} and save it as {weights}"
+        ) from e
 
 
 def class_ids_for(names: Dict[int, str], wanted: Sequence[str]) -> List[int]:
