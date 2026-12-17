@@ -1,0 +1,6 @@
+{
+  "_note": "Limits for moving a seam (module C, birdseye/seam_overlap.py). The fixed seams themselves stay in configs/seam_fixed.json. seam_length_m: how far from the car corner the seam must stay where BOTH neighbouring cameras see the ground (checked up to the canvas edge at most; 10 m covers the whole default canvas). angle_step_deg: step used when searching how far the seam can turn from its fixed angle. side_margin_deg: the seam never comes closer than this to the two car sides that meet at the corner.",
+  "seam_length_m": 10.0,
+  "angle_step_deg": 1.0,
+  "side_margin_deg": 5.0
+}
