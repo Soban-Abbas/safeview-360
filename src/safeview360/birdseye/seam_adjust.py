@@ -13,14 +13,25 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
-from typing import Dict
+from typing import Dict, Tuple
 
+import numpy as np
+
+from safeview360.birdseye.blend import build_stitch_weights
+from safeview360.birdseye.canvas import BirdseyeCanvas
 from safeview360.birdseye.seam_fixed import (
     CORNER_NAMES,
+    CORNER_SIDES,
     CornerSeam,
     FixedSeamConfig,
+    camera_regions,
 )
 from safeview360.birdseye.seam_overlap import CornerOverlap
+from safeview360.core.types import CameraId
+
+# Extra pixels around the blend band when the weights of one corner are rebuilt, so rounding
+# to whole pixels never cuts off a part of the band.
+EXTRA_MARGIN_PX = 2
 
 
 def seams_with_angles(
@@ -49,3 +60,78 @@ def seams_with_angles(
             )
         corners[name] = CornerSeam(corners[name].origin_m, math.radians(angle_deg))
     return replace(config, corners=corners)
+
+
+def update_corner_weights(
+    weights: Dict[CameraId, np.ndarray],
+    config: FixedSeamConfig,
+    valid: Dict[CameraId, np.ndarray],
+    canvas: BirdseyeCanvas,
+    corner: str,
+) -> Dict[CameraId, np.ndarray]:
+    """Stitch weights after the seam of ONE corner got a new angle.
+
+    Inputs: weights (from build_stitch_weights or an earlier update; not changed), config (the
+    NEW seams, from seams_with_angles), valid (CameraId -> maps.valid), canvas, corner (the
+    corner whose angle is different from the one `weights` was built with).
+    Output: new weights, ready for stitch().
+
+    How: turning a seam only changes the canvas between the two car sides at its corner, plus
+    half a blend band around it. That window is computed with the same functions as the fixed
+    stitch, so the same angle gives the same weights; the rest is copied.
+    Why: a full rebuild is too slow to do while the car drives; the smart seam (C5) turns a
+    seam while frames come in.
+    Limit: only where the camera that owns a pixel cannot see it AND two others can, the
+    choice between those two may differ from a full rebuild. The pixel is filled either way.
+    """
+    if corner not in CORNER_NAMES:
+        raise ValueError(f"Unknown corner {corner!r}. Allowed: {list(CORNER_NAMES)}")
+    half_band_px = canvas.meters_to_pixels(config.blend_width_m) / 2.0
+    margin = math.ceil(half_band_px) + EXTRA_MARGIN_PX
+    # Pixels that get new weights, and a window one margin bigger that is used to compute
+    # them: a pixel near the edge of the first must still see the seam part just outside it.
+    rows, columns = _corner_window(config, canvas, corner, margin)
+    big_rows, big_columns = _corner_window(config, canvas, corner, 2 * margin)
+    updated = {camera_id: weight.copy() for camera_id, weight in weights.items()}
+    if rows.start >= rows.stop or columns.start >= columns.stop:
+        return updated  # this corner is outside the canvas, nothing to see there
+    big = (big_rows, big_columns)
+    regions = {c: region[big] for c, region in camera_regions(config, canvas).items()}
+    valid_window = {c: mask[big] for c, mask in valid.items()}
+    window = build_stitch_weights(
+        regions, valid_window, config.blend_width_m, canvas.pixels_per_meter
+    )
+    inner = (
+        slice(rows.start - big_rows.start, rows.stop - big_rows.start),
+        slice(columns.start - big_columns.start, columns.stop - big_columns.start),
+    )
+    for camera_id, weight in window.items():
+        updated[camera_id][rows, columns] = weight[inner]
+    return updated
+
+
+def _corner_window(
+    config: FixedSeamConfig, canvas: BirdseyeCanvas, corner: str, margin_px: int
+) -> Tuple[slice, slice]:
+    """(rows, columns) of the canvas between the two car sides at a corner, plus a margin.
+
+    The window goes from the corner point (margin_px further towards the car) to the edge of
+    the canvas. Rows go down while Y goes forward, so a front corner uses the top rows.
+    """
+    width, height = canvas.size
+    u, v = canvas.ground_to_pixel(*config.corners[corner].origin_m)
+    sign_x, sign_y = CORNER_SIDES[corner]
+    if sign_x > 0:
+        columns = slice(_clip(math.floor(u) - margin_px, width), width)
+    else:
+        columns = slice(0, _clip(math.ceil(u) + margin_px, width))
+    if sign_y > 0:
+        rows = slice(0, _clip(math.ceil(v) + margin_px, height))
+    else:
+        rows = slice(_clip(math.floor(v) - margin_px, height), height)
+    return rows, columns
+
+
+def _clip(value: int, size: int) -> int:
+    """Keep a pixel index inside 0..size."""
+    return min(max(value, 0), size)
