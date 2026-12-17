@@ -74,10 +74,12 @@ the overlap so a tall object falls fully on one side.
   the profile's axle positions, head lights at the front and tail lights at the back; no real
   car picture, no logo). Every shape is a part of the profile's length or width, so the icon
   follows any car and any scale. It covers EXACTLY the canvas pixels whose centre lies inside
-  `footprint_corners_m()` (`car_footprint_mask`); every other pixel is unchanged.
+  `footprint_corners_m()` (`car_footprint_mask`; a centre exactly on the edge counts as
+  inside, with a 1e-6 m tolerance against float rounding); every other pixel is unchanged.
   `birdseye/scale_bar.py` (`draw_scale_bar`): white bar in the bottom-left corner, length
   `round(length_m x pixels_per_meter)` pixels, label "2 m"; the length is chosen from
   0.5/1/2/5/10/20 m (longest that takes at most a quarter of the canvas width) unless given.
+  If the bar or its label does not fit the image (width or height), it raises a clear error.
   Check: `scripts/show_birdseye_car.py` (stitch, stitch with car and scale bar, zoomed
   before | after; outside the repo). data1 frames 700 and 750, canvas 95 px/m 1354 x 1632,
   profile `configs/vehicles/avm_slam_data1.json`: the black hole and the smeared car body
