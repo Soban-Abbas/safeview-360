@@ -3,8 +3,8 @@
 The fixed seam (seam_fixed.py, blend.py) stays as it is: it is the fallback and the baseline
 for the comparison fixed vs smart (C6). This file makes the angle of every corner a
 parameter: seams_with_angles gives a new seam config with other angles, checked against the
-overlap limits (seam_overlap.py), and update_corner_weights recomputes only the part of the
-stitch weights around the corner whose seam moved.
+overlap limits (seam_overlap.py), and update_weights recomputes only the parts of the
+stitch weights around the corners whose seam moved.
 
 It does NOT choose the angle. That is the job of the smart seam (C5).
 """
@@ -62,6 +62,35 @@ def seams_with_angles(
     return replace(config, corners=corners)
 
 
+def update_weights(
+    weights: Dict[CameraId, np.ndarray],
+    old_config: FixedSeamConfig,
+    new_config: FixedSeamConfig,
+    valid: Dict[CameraId, np.ndarray],
+    canvas: BirdseyeCanvas,
+) -> Dict[CameraId, np.ndarray]:
+    """Stitch weights for new_config, rebuilding every corner whose angle changed.
+
+    Inputs: weights (built for old_config; not changed), old_config and new_config (seams
+    before and after, same corner points and blend width), valid (CameraId -> maps.valid),
+    canvas.
+    Output: weights for new_config. If no angle changed, the same `weights` are returned.
+    Raises ValueError if a corner point or the blend width changed: that needs a full rebuild
+    with build_stitch_weights.
+    Why: this finds the changed corners itself, so none can be forgotten. C5 should call this
+    and not update_corner_weights.
+    """
+    if old_config.blend_width_m != new_config.blend_width_m:
+        raise ValueError("The blend width changed: build all weights again")
+    for name in CORNER_NAMES:
+        old_seam, new_seam = old_config.corners[name], new_config.corners[name]
+        if old_seam.origin_m != new_seam.origin_m:
+            raise ValueError(f"The corner point of {name} changed: build all weights again")
+        if old_seam.angle_rad != new_seam.angle_rad:
+            weights = update_corner_weights(weights, new_config, valid, canvas, name)
+    return weights
+
+
 def update_corner_weights(
     weights: Dict[CameraId, np.ndarray],
     config: FixedSeamConfig,
@@ -69,7 +98,7 @@ def update_corner_weights(
     canvas: BirdseyeCanvas,
     corner: str,
 ) -> Dict[CameraId, np.ndarray]:
-    """Stitch weights after the seam of ONE corner got a new angle.
+    """Stitch weights after the seam of ONE corner got a new angle (see update_weights).
 
     Inputs: weights (from build_stitch_weights or an earlier update; not changed), config (the
     NEW seams, from seams_with_angles), valid (CameraId -> maps.valid), canvas, corner (the

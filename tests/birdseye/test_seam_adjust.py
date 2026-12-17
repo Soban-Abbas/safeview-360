@@ -4,13 +4,18 @@ Uses the shared fake car (tests/fake_calibration.py) and flat colours, no datase
 """
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from safeview360.birdseye.blend import build_stitch_weights
 from safeview360.birdseye.canvas import BirdseyeCanvas
-from safeview360.birdseye.seam_adjust import seams_with_angles, update_corner_weights
+from safeview360.birdseye.seam_adjust import (
+    seams_with_angles,
+    update_corner_weights,
+    update_weights,
+)
 from safeview360.birdseye.seam_fixed import CORNER_NAMES, camera_regions, seam_config_from_dict
 from safeview360.birdseye.seam_overlap import corner_overlaps, seam_limits_from_dict
 from safeview360.birdseye.warp import build_ground_warp_maps
@@ -182,3 +187,35 @@ def test_update_refuses_an_unknown_corner(car):
     valid, _ = car
     with pytest.raises(ValueError, match="front"):
         update_corner_weights(full_weights(SEAMS, valid), SEAMS, valid, CANVAS, "front")
+
+
+@pytest.mark.parametrize("corners", [CORNER_NAMES[:2], CORNER_NAMES[1:], CORNER_NAMES])
+def test_turning_several_corners_equals_a_full_rebuild(car, corners):
+    """2, 3 or 4 seams turned at once, then one turned again: the same as building it all."""
+    valid, overlaps = car
+    angles = {name: overlaps[name].max_angle_deg for name in corners}
+    moved = seams_with_angles(SEAMS, angles, overlaps)
+    weights = update_weights(full_weights(SEAMS, valid), SEAMS, moved, valid, CANVAS)
+    again = seams_with_angles(moved, {corners[0]: overlaps[corners[0]].min_angle_deg}, overlaps)
+    weights_again = update_weights(weights, moved, again, valid, CANVAS)
+    for config, result in ((moved, weights), (again, weights_again)):
+        for camera_id, expected in full_weights(config, valid).items():
+            np.testing.assert_allclose(result[camera_id], expected, atol=1e-5)
+
+
+def test_no_changed_angle_keeps_the_weights(car):
+    """Same seams before and after: nothing is computed, the same weights come back."""
+    weights = full_weights(SEAMS, car[0])
+    assert update_weights(weights, SEAMS, SEAMS, car[0], CANVAS) is weights
+
+
+def test_update_weights_refuses_other_changes(car):
+    """A new blend width or corner point needs a full rebuild."""
+    valid, _ = car
+    weights = full_weights(SEAMS, valid)
+    with pytest.raises(ValueError, match="blend width"):
+        update_weights(weights, SEAMS, replace(SEAMS, blend_width_m=0.5), valid, CANVAS)
+    seam = replace(SEAMS.corners["back_left"], origin_m=(-1.0, -2.3))
+    other = replace(SEAMS, corners={**SEAMS.corners, "back_left": seam})
+    with pytest.raises(ValueError, match="back_left"):
+        update_weights(weights, SEAMS, other, valid, CANVAS)
