@@ -40,7 +40,9 @@ TAIL_LIGHT_COLOUR = (40, 40, 210)  # red
 BODY_SIDE_INSET = 0.06
 BODY_CORNER_RADIUS = 0.2
 
-# Wheels: length as part of the car length, width as part of the car width.
+# Wheels: length as part of the car length, width as part of the car width. They are drawn
+# at the sides of the footprint whatever track_width_m says, because only the strip outside
+# the body shows; a wheel at the true track width would be hidden under the body.
 WHEEL_LENGTH = 0.14
 WHEEL_WIDTH = 0.14
 
@@ -144,7 +146,9 @@ def _layers(
     layers = [(UNDER_CAR_COLOUR, np.ones(x.shape, dtype=bool))]
 
     wheel_half = (WHEEL_WIDTH * width / 2.0, WHEEL_LENGTH * length / 2.0)
-    wheel_x = _wheel_centre_x(profile, wheel_half[0])
+    # Wheel hints sit at the body sides (only the strip outside the body is seen), at the
+    # profile's axle positions; they never leave the footprint.
+    wheel_x = half_w - wheel_half[0]
     for axle_y in (profile.front_axle_y_m(), profile.rear_axle_y_m()):
         for side in (-1.0, 1.0):
             centre = (side * wheel_x, axle_y)
@@ -168,18 +172,6 @@ def _layers(
             light = _inside_rounded_rect(x, y, centre, light_half, 0.0) & body
             layers.append((colour, light))
     return layers
-
-
-def _wheel_centre_x(profile: VehicleProfile, wheel_half_width: float) -> float:
-    """Distance (m) from the car centre line to the wheel centres.
-
-    Uses track_width_m when the profile knows it; otherwise the wheels sit at the body
-    sides. Either way the wheel stays inside the footprint (the icon never leaves it).
-    """
-    outermost = profile.width_m / 2.0 - wheel_half_width
-    if profile.track_width_m is None:
-        return outermost
-    return min(profile.track_width_m / 2.0, outermost)
 
 
 def _inside_rounded_rect(
