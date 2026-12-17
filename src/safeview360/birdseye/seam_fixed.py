@@ -8,7 +8,7 @@ and so on. Under the car the regions meet at the car centre (lines from each cor
 centre); the car body is not modelled, so that area is only filled, not hidden.
 
 The corner points, angles and blend width come from a JSON config (configs/seam_fixed.json),
-so the same code works for any car. C4 will make the angle a parameter and C5 moves it.
+so the same code works for any car. seam_adjust.py (C4) turns a seam to another angle.
 """
 
 from __future__ import annotations

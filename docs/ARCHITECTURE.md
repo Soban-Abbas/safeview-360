@@ -54,7 +54,8 @@ safeview-360/
       importers/                # avm_slam.py (stitch.json -> our format)
     vehicle/                    # profile.py, presets
     geometry/                   # ground_projection.py (pixel <-> ground meters)
-    birdseye/                   # canvas.py, warp.py, seam_fixed.py, seam_smart.py, blend.py, render.py
+    birdseye/                   # canvas.py, warp.py, seam_fixed.py, seam_overlap.py, seam_adjust.py,
+                                # seam_smart.py, blend.py, render.py
     detection/                  # detector.py (YOLO wrapper), zones.py, alarm.py
     parking/                    # guide_lines.py, space_finder.py
     views3d/                    # fixed-angle 3D views
