@@ -163,6 +163,16 @@ def test_wheels_show_on_both_sides_inside_the_footprint():
     assert (x < 0).any() and (x > 0).any()
 
 
+def test_car_partly_outside_the_canvas_is_the_same_crop_as_on_the_full_canvas():
+    """A canvas holding only the front-right quarter (X 0..6, Y 0..8) shows exactly the
+    matching crop (rows 0..79, columns 60..119) of the icon on the full canvas."""
+    profile = fake_profile()
+    full = draw_car_icon(np.zeros((160, 120, 3), np.uint8), build_car_icon(profile, CANVAS))
+    quarter = BirdseyeCanvas(10.0, 0.0, 6.0, 0.0, 8.0)
+    part = draw_car_icon(np.zeros((80, 60, 3), np.uint8), build_car_icon(profile, quarter))
+    np.testing.assert_array_equal(part, full[0:80, 60:120])
+
+
 def test_car_outside_the_canvas_changes_nothing():
     """A canvas that does not contain the car: empty icon, image unchanged."""
     canvas = BirdseyeCanvas(10.0, 5.0, 9.0, 5.0, 9.0)
