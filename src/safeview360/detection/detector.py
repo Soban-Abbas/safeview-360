@@ -23,7 +23,10 @@ class Detection:
 
     - label: class name, for example "car" or "person".
     - confidence: how sure the detector is, 0 to 1.
-    - box_xyxy: rectangle (left, top, right, bottom) in pixels of the RAW frame.
+    - box_xyxy: rectangle (left, top, right, bottom) in pixels of the RAW frame, as floats.
+      The origin is the top-left corner of the image, x = column (to the right), y = row
+      (down). Every detector must keep the box inside the frame: 0 <= left <= right <= width
+      and 0 <= top <= bottom <= height. (YOLO: Ultralytics already cuts boxes at the edge.)
     - camera: which camera saw it. None when a single frame was given to the detector,
       because an image does not say which camera made it; detect_frame_set fills it in.
     - ground_xy_m: position on the ground in the vehicle frame, meters. Always None here;
