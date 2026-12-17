@@ -19,12 +19,28 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
+import numpy as np
+
+from safeview360.birdseye.canvas import BirdseyeCanvas
+from safeview360.birdseye.seam_fixed import (
+    CAMERA_AFTER_CORNER,
+    CORNER_ANGLE_LIMITS_DEG,
+    CORNER_NAMES,
+    CORNER_SIDES,
+    CornerSeam,
+    FixedSeamConfig,
+)
 from safeview360.core.config import load_json_config
+from safeview360.core.types import CameraId
 
 # Keys of the config. Keys starting with "_" (for example "_note") are comments.
 LIMIT_KEYS = ("seam_length_m", "angle_step_deg", "side_margin_deg")
+
+# Two angles closer than this (degrees) count as equal: angles are stored in radians, and
+# turning them back into degrees gives tiny rounding errors.
+ANGLE_TOLERANCE_DEG = 1e-6
 
 
 @dataclass(frozen=True)
@@ -73,3 +89,144 @@ def seam_limits_from_dict(data: Dict[str, Any]) -> SeamLimits:
 def load_seam_limits(path: str | Path) -> SeamLimits:
     """Load the seam limits from a JSON config file (for example configs/seam_overlap.json)."""
     return seam_limits_from_dict(load_json_config(path))
+
+
+@dataclass(frozen=True)
+class CornerOverlap:
+    """Where the seam of one corner may move.
+
+    - corner: name of the corner (CORNER_NAMES).
+    - cameras: the two neighbours, (camera on the clockwise side of the seam, camera on the
+      counter-clockwise side). Turning the seam counter-clockwise (bigger angle) gives more
+      ground to the first camera.
+    - mask: bool array (canvas height, canvas width), True where both cameras see the ground
+      in the corner area (outside the car, between its two sides). The seam moves here.
+    - fixed_angle_deg: the angle from the fixed seam config.
+    - min_angle_deg, max_angle_deg: smallest and largest allowed angle, same convention as
+      the seam config. Both are equal to fixed_angle_deg if the seam cannot move.
+    """
+
+    corner: str
+    cameras: Tuple[CameraId, CameraId]
+    mask: np.ndarray
+    fixed_angle_deg: float
+    min_angle_deg: float
+    max_angle_deg: float
+
+    @property
+    def can_move(self) -> bool:
+        """True if there is more than one allowed angle."""
+        return self.max_angle_deg - self.min_angle_deg > ANGLE_TOLERANCE_DEG
+
+    def allows(self, angle_deg: float) -> bool:
+        """True if the seam may have this angle (NaN is never allowed)."""
+        low = self.min_angle_deg - ANGLE_TOLERANCE_DEG
+        return low <= angle_deg <= self.max_angle_deg + ANGLE_TOLERANCE_DEG
+
+    def clamp_angle_deg(self, angle_deg: float) -> float:
+        """The allowed angle nearest to angle_deg.
+
+        Why: C5 can ask for any angle and always gets one that is safe to use.
+        """
+        return min(max(angle_deg, self.min_angle_deg), self.max_angle_deg)
+
+
+def corner_overlaps(
+    config: FixedSeamConfig,
+    canvas: BirdseyeCanvas,
+    valid: Dict[CameraId, np.ndarray],
+    limits: SeamLimits,
+) -> Dict[str, CornerOverlap]:
+    """Find the overlap region and the allowed seam angles of every corner (once per run).
+
+    Inputs: config (fixed seams), canvas, valid (CameraId -> maps.valid of warp.py; a camera
+    without an entry sees nothing), limits (configs/seam_overlap.json).
+    Output: corner name -> CornerOverlap for all 4 corners.
+    """
+    X, Y = canvas.pixel_centres_to_ground()
+    overlaps = {}
+    for index, name in enumerate(CORNER_NAMES):
+        # The camera before this corner is the one that starts at the previous corner.
+        cameras = (CAMERA_AFTER_CORNER[CORNER_NAMES[index - 1]], CAMERA_AFTER_CORNER[name])
+        both_see = _seen_by_both(valid, cameras, X.shape)
+        seam = config.corners[name]
+        sign_x, sign_y = CORNER_SIDES[name]
+        x0, y0 = seam.origin_m
+        corner_area = (sign_x * (X - x0) > 0) & (sign_y * (Y - y0) > 0)
+        low, high = _allowed_angles_deg(name, seam, both_see, canvas, limits)
+        fixed = math.degrees(seam.angle_rad)
+        overlaps[name] = CornerOverlap(name, cameras, both_see & corner_area, fixed, low, high)
+    return overlaps
+
+
+def _seen_by_both(
+    valid: Dict[CameraId, np.ndarray], cameras: Tuple[CameraId, CameraId], shape: Tuple[int, ...]
+) -> np.ndarray:
+    """True where both cameras see the ground; all False if one of them has no mask."""
+    both = np.ones(shape, dtype=bool)
+    for camera_id in cameras:
+        if camera_id not in valid:
+            return np.zeros(shape, dtype=bool)
+        if valid[camera_id].shape != shape:
+            raise ValueError(f'Valid mask of "{camera_id.value}" does not match the canvas size')
+        both &= valid[camera_id].astype(bool)
+    return both
+
+
+def _allowed_angles_deg(
+    name: str,
+    seam: CornerSeam,
+    both_see: np.ndarray,
+    canvas: BirdseyeCanvas,
+    limits: SeamLimits,
+) -> Tuple[float, float]:
+    """(smallest, largest) angle in degrees the seam may have, searched from the fixed angle.
+
+    How: start at the fixed angle and turn step by step to each side. Stop at the first angle
+    where the seam leaves the overlap, or at side_margin_deg before the car side. So every
+    angle in the result can be reached without passing a forbidden one.
+    If the fixed seam itself is not inside the overlap, the seam cannot move: (fixed, fixed).
+    """
+    fixed = math.degrees(seam.angle_rad)
+    if not _seam_inside(fixed, seam, both_see, canvas, limits):
+        return fixed, fixed
+    low, high = CORNER_ANGLE_LIMITS_DEG[name]
+    # A fixed seam nearer to the car side than the margin is kept as it is.
+    low = min(low + limits.side_margin_deg, fixed)
+    high = max(high - limits.side_margin_deg, fixed)
+    found = []
+    for end in (low, high):
+        steps = math.ceil(abs(end - fixed) / limits.angle_step_deg)
+        last_good = fixed
+        for angle in np.linspace(fixed, end, steps + 1)[1:]:
+            if not _seam_inside(float(angle), seam, both_see, canvas, limits):
+                break
+            last_good = float(angle)
+        found.append(last_good)
+    return found[0], found[1]
+
+
+def _seam_inside(
+    angle_deg: float,
+    seam: CornerSeam,
+    both_see: np.ndarray,
+    canvas: BirdseyeCanvas,
+    limits: SeamLimits,
+) -> bool:
+    """True if both cameras see the seam everywhere from the corner to seam_length_m.
+
+    The seam is checked at points half a pixel apart, only on the canvas. A seam that has no
+    point on the canvas is not inside (nothing is known about it).
+    """
+    step_m = canvas.pixels_to_meters(0.5)
+    distance = np.arange(0.0, limits.seam_length_m + step_m, step_m)
+    angle = math.radians(angle_deg)
+    x = seam.origin_m[0] + distance * math.cos(angle)
+    y = seam.origin_m[1] + distance * math.sin(angle)
+    u, v = canvas.ground_to_pixel(x, y)
+    column, row = np.floor(u).astype(int), np.floor(v).astype(int)
+    width, height = canvas.size
+    on_canvas = (column >= 0) & (column < width) & (row >= 0) & (row < height)
+    if not on_canvas.any():
+        return False
+    return bool(both_see[row[on_canvas], column[on_canvas]].all())
