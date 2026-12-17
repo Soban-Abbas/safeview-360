@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Tuple, Union
 
 import numpy as np
 
@@ -25,6 +25,9 @@ CANVAS_KEYS = ("pixels_per_meter", "x_range_m", "y_range_m")
 # Largest canvas we accept (pixels). 25 million is about 5000 x 5000; above that the warp
 # tables of 4 cameras need gigabytes of memory, which is almost always a typo in the config.
 MAX_CANVAS_PIXELS = 25_000_000
+
+# A single number or a numpy array of numbers (the pixel/meter helpers accept both).
+ArrayOrFloat = Union[float, np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,44 @@ class BirdseyeCanvas:
         X = self.x_min_m + (u + 0.5) / self.pixels_per_meter
         Y = self.y_max_m - (v + 0.5) / self.pixels_per_meter
         return X, Y
+
+    def meters_to_pixels(self, length_m: float) -> float:
+        """Length on the ground (meters) -> length on the canvas (pixels, not rounded).
+
+        Why: drawing code (car icon, scale bar, later the safety zones) needs sizes in
+        pixels; one helper keeps the scale in one place.
+        """
+        return length_m * self.pixels_per_meter
+
+    def pixels_to_meters(self, length_px: float) -> float:
+        """Length on the canvas (pixels) -> length on the ground (meters)."""
+        return length_px / self.pixels_per_meter
+
+    def ground_to_pixel(self, x_m: ArrayOrFloat, y_m: ArrayOrFloat) -> Tuple[Any, Any]:
+        """Ground point (meters, vehicle frame) -> continuous canvas position (u, v) in pixels.
+
+        Works on single numbers and on numpy arrays.
+        Convention: pixel (u, v) covers [u, u + 1) x [v, v + 1), so the result is measured from
+        the top-left EDGE of the image; the centre of pixel (0, 0) is (0.5, 0.5). To find
+        which pixel contains the point, use floor(u), floor(v).
+        Math: u = (x - x_min) * scale; rows go down while Y goes forward, so
+        v = (y_max - y) * scale. This is the inverse of pixel_to_ground.
+        Why: the car icon and other overlays are defined in meters and must land on the
+        same pixels as the warped ground.
+        """
+        u = (x_m - self.x_min_m) * self.pixels_per_meter
+        v = (self.y_max_m - y_m) * self.pixels_per_meter
+        return u, v
+
+    def pixel_to_ground(self, u: ArrayOrFloat, v: ArrayOrFloat) -> Tuple[Any, Any]:
+        """Continuous canvas position (u, v) in pixels -> ground point (x, y) in meters.
+
+        Same convention as ground_to_pixel (edge-based: pixel centre = integer + 0.5).
+        Why: turn a click or a detected pixel on the bird's-eye image back into meters.
+        """
+        x = self.x_min_m + u / self.pixels_per_meter
+        y = self.y_max_m - v / self.pixels_per_meter
+        return x, y
 
 
 def canvas_from_dict(data: Dict[str, Any]) -> BirdseyeCanvas:
