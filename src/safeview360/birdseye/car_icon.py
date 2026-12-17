@@ -61,6 +61,12 @@ LIGHT_WIDTH = 0.18
 LIGHT_OFFSET_X = 0.27
 
 
+# Tolerance (meters) for "pixel centre on the car edge". A centre that lies exactly on the
+# edge must count as inside, but float rounding of the canvas math can put it 1e-15 m
+# outside. 1e-6 m is far below any pixel size, so it only decides those exact-edge cases.
+EDGE_TOLERANCE_M = 1e-6
+
+
 @dataclass(frozen=True)
 class CarIcon:
     """Pixels of the car icon on one canvas, built once per run.
@@ -83,6 +89,9 @@ class CarIcon:
 def car_footprint_mask(profile: VehicleProfile, canvas: BirdseyeCanvas) -> np.ndarray:
     """Canvas pixels whose centre lies inside the car footprint (border included).
 
+    A centre exactly on the edge counts as inside (within EDGE_TOLERANCE_M), so float
+    rounding cannot make the car one pixel narrower or off-centre.
+
     Inputs: profile = the car (its footprint_corners_m()), canvas = scale and ground area.
     Output: bool array (height, width) of the canvas.
     Why: one exact rule for "this pixel is the car", shared by the icon and its tests
@@ -91,7 +100,10 @@ def car_footprint_mask(profile: VehicleProfile, canvas: BirdseyeCanvas) -> np.nd
     xs = [x for x, _ in profile.footprint_corners_m()]
     ys = [y for _, y in profile.footprint_corners_m()]
     X, Y = canvas.pixel_centres_to_ground()
-    return (X >= min(xs)) & (X <= max(xs)) & (Y >= min(ys)) & (Y <= max(ys))
+    tol = EDGE_TOLERANCE_M
+    inside_x = (X >= min(xs) - tol) & (X <= max(xs) + tol)
+    inside_y = (Y >= min(ys) - tol) & (Y <= max(ys) + tol)
+    return inside_x & inside_y
 
 
 def build_car_icon(profile: VehicleProfile, canvas: BirdseyeCanvas) -> CarIcon:
