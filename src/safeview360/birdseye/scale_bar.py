@@ -59,7 +59,7 @@ def draw_scale_bar(
     Inputs: image = uint8 (height, width, 3) of this canvas; length_m = bar length in meters
     (None = chosen with choose_scale_bar_length_m).
     Output: new image. The white part of the bar is exactly round(length_m x pixels_per_meter)
-    pixels long. Raises ValueError if the bar does not fit in the image.
+    pixels long. Raises ValueError if the bar or its label does not fit in the image.
     Why: shows the scale of the picture; the length is computed, never hard-coded in pixels.
     """
     if length_m is None:
@@ -68,10 +68,8 @@ def draw_scale_bar(
         raise ValueError(f"Scale bar length must be > 0 m, got {length_m}")
     height, width = image.shape[:2]
     bar_px = int(round(canvas.meters_to_pixels(length_m)))
-    if bar_px < 1 or bar_px + 2 * (MARGIN_PX + OUTLINE_PX) > width:
-        raise ValueError(
-            f"A {length_m} m scale bar is {bar_px} pixels, it does not fit a {width} pixel image"
-        )
+    label = scale_bar_label(length_m)
+    _check_fits(bar_px, label, length_m, width, height)
 
     result = image.copy()
     left = MARGIN_PX + OUTLINE_PX
@@ -87,8 +85,25 @@ def draw_scale_bar(
     )
     cv2.rectangle(result, (left, top), (right, bottom), BAR_COLOUR, thickness=-1)
 
-    label = scale_bar_label(length_m)
     origin = (left, top - OUTLINE_PX - LABEL_GAP_PX)  # bottom-left of the text
     cv2.putText(result, label, origin, FONT, FONT_SCALE, OUTLINE_COLOUR, FONT_THICKNESS + 2)
     cv2.putText(result, label, origin, FONT, FONT_SCALE, BAR_COLOUR, FONT_THICKNESS)
     return result
+
+
+def _check_fits(bar_px: int, label: str, length_m: float, width: int, height: int) -> None:
+    """Raise ValueError when the bar or its label would leave the image.
+
+    Width: margin + outline + the longer of the bar and the label + outline + margin.
+    Height: bottom margin + bar with its outline + gap + label height (with its black
+    outline, which is FONT_THICKNESS + 2 thick) must fit, so the text is never cut off.
+    Why: a cut-off bar or label is silently wrong; a clear error is better.
+    """
+    (text_w, text_h), _ = cv2.getTextSize(label, FONT, FONT_SCALE, FONT_THICKNESS + 2)
+    need_w = 2 * (MARGIN_PX + OUTLINE_PX) + max(bar_px, text_w)
+    need_h = MARGIN_PX + 2 * OUTLINE_PX + BAR_THICKNESS_PX + LABEL_GAP_PX + text_h
+    if bar_px < 1 or need_w > width or need_h > height:
+        raise ValueError(
+            f"A {length_m} m scale bar ({bar_px} pixels, label '{label}') needs "
+            f"{need_w} x {need_h} pixels, it does not fit a {width} x {height} pixel image"
+        )
