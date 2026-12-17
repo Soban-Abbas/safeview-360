@@ -67,3 +67,34 @@ def test_bar_that_does_not_fit_is_refused():
         draw_scale_bar(image, canvas, 20.0)
     with pytest.raises(ValueError, match="> 0"):
         draw_scale_bar(image, canvas, 0.0)
+
+
+@pytest.mark.parametrize("height", [10, 15, 25])
+def test_image_too_low_for_bar_and_label_is_refused(height):
+    """200 pixels wide is enough for the bar, but 10 to 25 rows cannot hold bar + label."""
+    canvas = BirdseyeCanvas(50.0, -2.0, 2.0, -2.0, 2.0)
+    with pytest.raises(ValueError, match="does not fit"):
+        draw_scale_bar(np.zeros((height, 200, 3), np.uint8), canvas, 1.0)
+
+
+def test_label_wider_than_the_image_is_refused():
+    """A 0.5 m bar at 20 px/m is 10 pixels and fits 40 pixels with its margins, but the
+    label "0.5 m" (about 36 pixels wide) does not."""
+    canvas = BirdseyeCanvas(20.0, -1.0, 1.0, -2.0, 2.0)
+    with pytest.raises(ValueError, match="does not fit"):
+        draw_scale_bar(np.zeros((80, 40, 3), np.uint8), canvas, 0.5)
+
+
+def test_drawn_label_is_the_bar_length(monkeypatch):
+    """Every text cv2.putText draws is the label of the bar length ("2 m" for 2 m)."""
+    texts = []
+    real_put_text = scale_bar.cv2.putText
+
+    def recording_put_text(image, text, *args, **kwargs):
+        texts.append(text)
+        return real_put_text(image, text, *args, **kwargs)
+
+    monkeypatch.setattr(scale_bar.cv2, "putText", recording_put_text)
+    canvas = BirdseyeCanvas(50.0, -7.0, 7.0, -8.5, 8.5)
+    draw_scale_bar(np.zeros((850, 700, 3), np.uint8), canvas, 2.0)
+    assert texts and set(texts) == {"2 m"}
