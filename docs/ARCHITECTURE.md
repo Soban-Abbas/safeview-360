@@ -56,7 +56,8 @@ safeview-360/
     geometry/                   # ground_projection.py (pixel <-> ground meters)
     birdseye/                   # canvas.py, warp.py, seam_fixed.py, seam_overlap.py, seam_adjust.py,
                                 # seam_smart.py, blend.py, render.py
-    detection/                  # detector.py (YOLO wrapper), zones.py, alarm.py
+    detection/                  # detector.py (interface), detector_config.py,
+                                # yolo_detector.py (YOLO wrapper), zones.py, alarm.py
     parking/                    # guide_lines.py, space_finder.py
     views3d/                    # fixed-angle 3D views
     evaluation/                 # metrics, comparison harness
@@ -79,6 +80,10 @@ safeview-360/
 - `geometry.ground_projection.GroundProjector`: `pixel_to_ground(camera, xy) -> (x_m, y_m)` and
   `ground_to_pixel(camera, xy_m) -> (u, v)`.
 - `detection.detector.Detection`: `camera`, `label`, `confidence`, `box_xyxy`, `ground_xy_m`.
+  `box_xyxy` = (left, top, right, bottom) floats in raw-frame pixels, origin top-left, x = column,
+  y = row (down), always inside the frame; `camera` and `ground_xy_m` are None until `detect_frame_set` and D2 fill them.
+- `detection.detector.Detector`: `detect(frame) -> list[Detection]`, `detect_batch(frames)`;
+  `detect_frame_set(detector, frame_set)` gives `dict[CameraId, list[Detection]]`.
 - `detection.zones.ZoneResult`: `zone` (`GREEN`/`YELLOW`/`RED`/`BLIND`), `distance_m`.
 
 ## Technology
