@@ -124,10 +124,13 @@ class CornerOverlap:
         return low <= angle_deg <= self.max_angle_deg + ANGLE_TOLERANCE_DEG
 
     def clamp_angle_deg(self, angle_deg: float) -> float:
-        """The allowed angle nearest to angle_deg.
+        """The allowed angle nearest to angle_deg; the fixed angle for NaN or infinity.
 
-        Why: C5 can ask for any angle and always gets one that is safe to use.
+        Why: C5 can ask for any angle and always gets one that is safe to use. A value that
+        is not a real angle says nothing about where to go, so the fixed seam is used.
         """
+        if not math.isfinite(angle_deg):
+            return self.fixed_angle_deg
         return min(max(angle_deg, self.min_angle_deg), self.max_angle_deg)
 
 

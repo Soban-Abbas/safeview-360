@@ -140,6 +140,13 @@ def test_limited_view_limits_the_angles():
     assert overlap.clamp_angle_deg(50) == 50
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_clamping_a_value_that_is_no_angle_gives_the_fixed_angle(bad):
+    """NaN and infinity never come back from clamp_angle_deg."""
+    overlap = corner_overlaps(SEAMS, CANVAS, all_valid(), LIMITS)["front_right"]
+    assert overlap.clamp_angle_deg(bad) == pytest.approx(45)
+
+
 def test_search_stops_at_a_gap():
     """Right is blind between 55 and 60 degrees: angles behind the gap are not allowed."""
     angle = angle_from_front_right_corner()
