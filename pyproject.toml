@@ -21,6 +21,11 @@ dev = [
   "pytest>=8",
   "ruff>=0.5",
 ]
+# detection: the real YOLO detector (detection/yolo_detector.py). Optional because it pulls in
+# PyTorch (big); everything else, the tests and CI work without it.
+detection = [
+  "ultralytics>=8.1",
+]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
