@@ -212,3 +212,12 @@ def test_shipped_data1_profile_has_default_zones():
     profile = VehicleProfile.load(path)
     assert profile.zones is None
     assert profile.zone_distances() == ZoneDistances()
+
+
+def test_zones_of_the_wrong_type_give_a_clear_error():
+    """A dict passed as zones (instead of ZoneDistances) gives VehicleProfileError."""
+    data = fake_profile_data()
+    profile = VehicleProfile.from_dict(data)
+    profile.zones = {"red_m": 0.5, "yellow_m": 1.5}
+    with pytest.raises(VehicleProfileError, match="ZoneDistances"):
+        profile.validate()

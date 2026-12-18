@@ -123,6 +123,12 @@ class VehicleProfile:
         )
         check_track_width(self.track_width_m, self.width_m)
         if self.zones is not None:
+            # A plain dict here (instead of ZoneDistances) would crash later with an unclear
+            # AttributeError; say clearly what is expected.
+            if not isinstance(self.zones, ZoneDistances):
+                raise VehicleProfileError(
+                    f'"zones" must be a ZoneDistances (or null), got {type(self.zones).__name__}'
+                )
             self.zones.validate()
 
     def zone_distances(self) -> ZoneDistances:
