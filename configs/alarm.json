@@ -1,0 +1,7 @@
+{
+  "_note": "Alarm state machine (task D4, detection/alarm.py). confirm_frames: detector frames IN A ROW that must show the zone before the level turns on (2 = one noisy frame never starts an alarm). hold_s: seconds of frame time the level stays on after the last frame that showed the zone. max_gap_s: a gap between two frames longer than this (seconds) restarts an unfinished confirmation. yellow_warning: true = YELLOW gives a WARNING; RED and BLIND always give the ALARM. Times come from the frame timestamps, not the computer clock.",
+  "confirm_frames": 2,
+  "hold_s": 1.0,
+  "max_gap_s": 1.0,
+  "yellow_warning": true
+}
