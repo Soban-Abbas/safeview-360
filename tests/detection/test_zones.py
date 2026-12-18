@@ -226,3 +226,34 @@ def test_classify_all_keeps_every_detection_in_order():
     assert zones[CameraId.BACK] == []
     first: Optional[ZoneResult] = zones[CameraId.FRONT][0]
     assert first is not None and first.detection is results[CameraId.FRONT][0]
+
+
+@pytest.mark.parametrize(
+    "zone, distance, item, cut_flag",
+    [
+        (Zone.UNKNOWN, 1.0, at(in_front(1.0)), False),  # UNKNOWN with a position
+        (Zone.RED, None, at(in_front(0.2)), False),  # distance missing
+        (Zone.RED, 0.3, at(in_front(0.2)), False),  # distance differs from D2
+        (Zone.FAULT, 0.2, at(in_front(0.2)), False),  # FAULT with a position
+        (Zone.GREEN, None, no_position(REASON_TOO_FAR), False),  # GREEN without a position
+        (Zone.RED, None, no_position(REASON_NO_GROUND_HIT), False),  # RED, not cut
+        (Zone.UNKNOWN, None, no_position(REASON_NO_CAMERA), False),  # should be FAULT
+        (Zone.FAULT, None, no_position(REASON_TOO_FAR), False),  # should be UNKNOWN
+        (Zone.YELLOW, 1.0, at(in_front(1.0)), True),  # moved by cut, but not cut
+        (Zone.GREEN, 5.0, at(in_front(5.0), cut=True), True),  # moved by cut, but GREEN
+    ],
+)
+def test_zone_result_refuses_contradictions(zone, distance, item, cut_flag):
+    """A ZoneResult whose zone contradicts its D2 data is refused."""
+    with pytest.raises(ValueError):
+        ZoneResult(zone, distance, item, moved_closer_by_cut=cut_flag)
+
+
+def test_every_classify_result_passes_its_own_checks():
+    """classify() only builds consistent results (the checks run in ZoneResult itself)."""
+    items = [at(in_front(step * 0.25), cut) for step in range(12) for cut in (False, True)]
+    reasons = (REASON_NO_GROUND_HIT, REASON_TOO_FAR, REASON_NO_CAMERA, REASON_NO_CALIBRATION)
+    items += [no_position(reason, cut) for reason in reasons for cut in (False, True)]
+    for item in items:
+        result = classify(item, DEFAULTS, blind_right_side)
+        assert result.distance_m == item.distance_m
