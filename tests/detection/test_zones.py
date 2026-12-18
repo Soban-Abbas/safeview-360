@@ -7,6 +7,7 @@ d meters from the front bumper, and a point at (1.0 + d, 0) is d meters from the
 
 from typing import Optional, Tuple
 
+import numpy as np
 import pytest
 
 from safeview360.core.types import CameraId
@@ -20,6 +21,7 @@ from safeview360.detection.ground_position import (
     distance_to_footprint_m,
 )
 from safeview360.detection.zones import (
+    ZONE_RANK,
     Zone,
     ZoneResult,
     classify,
@@ -91,11 +93,10 @@ def test_profile_limits_are_used(limit_m, inside, outside):
 
 def test_zones_are_in_order_as_distance_grows():
     """Walking away from the car, the zone only goes RED -> YELLOW -> GREEN, never back."""
-    order = [Zone.RED, Zone.YELLOW, Zone.GREEN]
     zones = [zone_for_distance(step * 0.05, DEFAULTS) for step in range(0, 61)]  # 0 to 3 m
-    ranks = [order.index(zone) for zone in zones]
+    ranks = [ZONE_RANK[zone] for zone in zones]
     assert ranks == sorted(ranks)
-    assert set(zones) == set(order)
+    assert set(zones) == {Zone.RED, Zone.YELLOW, Zone.GREEN}
 
 
 def test_classify_uses_the_distance_to_the_rectangle_not_the_centre():
@@ -136,12 +137,11 @@ def test_cut_at_bottom_moves_one_zone_closer(d, normal, cut):
 
 def test_cut_never_relaxes_a_zone():
     """For every distance, the cut zone is the same or closer than the normal zone."""
-    order = [Zone.RED, Zone.YELLOW, Zone.GREEN]
     for step in range(0, 61):
         point = in_front(step * 0.05)
         normal = classify(at(point), DEFAULTS).zone
         cut = classify(at(point, cut=True), DEFAULTS).zone
-        assert order.index(cut) <= order.index(normal)
+        assert ZONE_RANK[cut] <= ZONE_RANK[normal]
 
 
 def test_move_one_zone_closer_keeps_other_zones():
@@ -257,3 +257,32 @@ def test_every_classify_result_passes_its_own_checks():
     for item in items:
         result = classify(item, DEFAULTS, blind_right_side)
         assert result.distance_m == item.distance_m
+
+
+def test_zone_rank_order():
+    """RED and BLIND are the most dangerous, then YELLOW, then GREEN; UNKNOWN and FAULT unranked."""
+    assert ZONE_RANK[Zone.RED] == ZONE_RANK[Zone.BLIND] < ZONE_RANK[Zone.YELLOW]
+    assert ZONE_RANK[Zone.YELLOW] < ZONE_RANK[Zone.GREEN]
+    assert Zone.UNKNOWN not in ZONE_RANK and Zone.FAULT not in ZONE_RANK
+
+
+@pytest.mark.parametrize("answer", [None, 1, "yes"])
+def test_blind_region_must_return_a_bool(answer):
+    """A forgotten return (None) or a non-bool answer is refused, not read as "not blind"."""
+    with pytest.raises(TypeError, match="True or False"):
+        classify(at((3.5, 0.0)), DEFAULTS, lambda point: answer)
+
+
+def test_blind_region_numpy_bool_is_accepted():
+    """numpy's bool (what a mask lookup gives) counts as a real bool."""
+    assert classify(at((3.5, 0.0)), DEFAULTS, lambda point: np.bool_(True)).zone is Zone.BLIND
+
+
+def test_blind_region_errors_are_passed_on():
+    """An error inside the blind-region function is not hidden."""
+
+    def broken(point: Tuple[float, float]) -> bool:
+        raise RuntimeError("coverage map broken")
+
+    with pytest.raises(RuntimeError, match="coverage map broken"):
+        classify_all({CameraId.FRONT: [at((3.5, 0.0))]}, DEFAULTS, broken)

@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Dict, List, Optional, Tuple
 
+import numpy as np
+
 from safeview360.core.types import CameraId
 from safeview360.detection.ground_position import (
     REASON_NO_CALIBRATION,
@@ -48,6 +50,12 @@ class Zone(Enum):
     UNKNOWN = "unknown"  # no ground position: never treated as safe (D4)
     FAULT = "fault"  # no camera id or no calibration: a setup error, not a seen position
 
+
+# How dangerous a zone is: lower = closer / more dangerous. One shared order, so D4 ("the
+# worst zone this frame") and the tests use the same one. BLIND ranks with RED because D4 treats
+# it like RED. UNKNOWN and FAULT are NOT ranked: they say nothing about the distance, so D4
+# handles them on their own (docs/modules/D-detection.md) instead of placing them in this order.
+ZONE_RANK = {Zone.RED: 0, Zone.BLIND: 0, Zone.YELLOW: 1, Zone.GREEN: 2}
 
 # D2 reasons that mean the program or the setup is wrong (not "the object is somewhere").
 FAULT_REASONS = (REASON_NO_CAMERA, REASON_NO_CALIBRATION)
@@ -134,7 +142,8 @@ def classify(
     """Decide the zone of one D2 detection (rules in the file header).
 
     Inputs: item = a GroundDetection from D2; limits = profile.zone_distances();
-    blind_region = from D5, or None (no blind region known yet: nothing is BLIND).
+    blind_region = from D5, or None (no blind region known yet: nothing is BLIND). It must
+    return a bool (TypeError otherwise); its own errors are passed on (fail loudly).
     Output: a ZoneResult. Never GREEN without a ground position.
     Why RED is checked before BLIND: a very near object is RED whatever the camera
     coverage, and the area under the car (distance 0) stays RED.
@@ -145,12 +154,27 @@ def classify(
     distance = item.distance_m
     if distance <= limits.red_m:
         return ZoneResult(Zone.RED, distance, item)
-    if blind_region is not None and blind_region(item.ground_xy_m):
+    if blind_region is not None and _is_blind(blind_region, item.ground_xy_m):
         return ZoneResult(Zone.BLIND, distance, item)
     zone = zone_for_distance(distance, limits)
     if item.cut_at_bottom:
         return ZoneResult(move_one_zone_closer(zone), distance, item, moved_closer_by_cut=True)
     return ZoneResult(zone, distance, item)
+
+
+def _is_blind(blind_region: BlindRegion, point: Tuple[float, float]) -> bool:
+    """Ask the blind region about one point; its answer must be a real bool.
+
+    Raises TypeError if the answer is not a bool (numpy's bool is accepted too). Errors raised
+    by the blind-region function itself are passed on unchanged.
+    Why strict: a function that forgets its `return` gives None, which would silently mean
+    "not blind"; why errors are passed on: a broken coverage map must fail loudly, not hide
+    the blind zone for the whole run.
+    """
+    answer = blind_region(point)
+    if not isinstance(answer, (bool, np.bool_)):
+        raise TypeError(f"The blind region must return True or False, got {answer!r}")
+    return bool(answer)
 
 
 def zone_without_position(item: GroundDetection) -> Zone:
