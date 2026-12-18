@@ -70,6 +70,35 @@ class ZoneResult:
     detection: GroundDetection
     moved_closer_by_cut: bool = False
 
+    def __post_init__(self) -> None:
+        """Raise ValueError unless the zone agrees with the D2 result it was made from.
+
+        Checks: distance_m is the D2 distance (same number, or both None); a zone that needs a
+        position (GREEN, YELLOW, BLIND) has one; UNKNOWN and FAULT have none; FAULT exactly for
+        the setup-error reasons; RED without a position only for a cut box without a ground hit;
+        moved_closer_by_cut only for a cut box that ended YELLOW or RED.
+        Why: D4 and the UI read only `zone`; a zone that contradicts its data (for example
+        UNKNOWN with a distance) would make the alarm and the picture disagree.
+        """
+        item = self.detection
+        if self.distance_m != item.distance_m:
+            raise ValueError(
+                f"distance_m {self.distance_m} differs from the D2 distance {item.distance_m}"
+            )
+        if item.ground_xy_m is None:
+            expected = zone_without_position(item)
+            if self.zone is not expected:
+                raise ValueError(
+                    f"A detection without a ground position ({item.no_position_reason}, "
+                    f"cut {item.cut_at_bottom}) must be {expected.name}, got {self.zone.name}"
+                )
+        elif self.zone in (Zone.UNKNOWN, Zone.FAULT):
+            raise ValueError(f"A detection with a ground position cannot be {self.zone.name}")
+        if self.moved_closer_by_cut and not (
+            item.cut_at_bottom and self.zone in (Zone.YELLOW, Zone.RED)
+        ):
+            raise ValueError("moved_closer_by_cut needs a cut box that ended YELLOW or RED")
+
 
 def zone_for_distance(distance_m: float, limits: ZoneDistances) -> Zone:
     """Return RED, YELLOW or GREEN for a distance (meters) to the car rectangle.
@@ -111,7 +140,8 @@ def classify(
     coverage, and the area under the car (distance 0) stays RED.
     """
     if item.ground_xy_m is None or item.distance_m is None:
-        return _zone_without_position(item)
+        zone = zone_without_position(item)
+        return ZoneResult(zone, None, item, moved_closer_by_cut=zone is Zone.RED)
     distance = item.distance_m
     if distance <= limits.red_m:
         return ZoneResult(Zone.RED, distance, item)
@@ -123,8 +153,10 @@ def classify(
     return ZoneResult(zone, distance, item)
 
 
-def _zone_without_position(item: GroundDetection) -> ZoneResult:
+def zone_without_position(item: GroundDetection) -> Zone:
     """Zone of a detection that D2 could not place on the ground (rule 1 in the header).
+
+    Output: FAULT, RED or UNKNOWN (only the Zone, so ZoneResult can use it for its check).
 
     Why a cut box without a ground hit is RED: on a fisheye, the bottom corners of the image are
     outside the valid lens area but show ground right beside the car corners. A box that fills
@@ -132,10 +164,10 @@ def _zone_without_position(item: GroundDetection) -> ZoneResult:
     UNKNOWN (UNKNOWN never starts an alarm).
     """
     if item.no_position_reason in FAULT_REASONS:
-        return ZoneResult(Zone.FAULT, None, item)
+        return Zone.FAULT
     if item.cut_at_bottom and item.no_position_reason == REASON_NO_GROUND_HIT:
-        return ZoneResult(Zone.RED, None, item, moved_closer_by_cut=True)
-    return ZoneResult(Zone.UNKNOWN, None, item)
+        return Zone.RED
+    return Zone.UNKNOWN
 
 
 def classify_all(
