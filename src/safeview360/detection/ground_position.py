@@ -12,10 +12,16 @@ number. Limits (flat ground, cut boxes, tall objects, fisheye corners): docs/mod
 
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from safeview360.calibration.model import CalibrationFile
 from safeview360.core.config import load_json_config
+from safeview360.core.types import CameraId
+from safeview360.detection.detector import Detection
+from safeview360.geometry.ground_projection import GroundProjector
+from safeview360.vehicle.profile import VehicleProfile
 
 # Key in configs/detection.json: farthest allowed distance from the car rectangle, meters.
 MAX_DISTANCE_KEY = "max_ground_distance_m"
@@ -25,6 +31,42 @@ MAX_DISTANCE_KEY = "max_ground_distance_m"
 # pixel is the same spot in projector pixels. Without this, a box that ends at the bottom edge
 # of the image (y = height) would be "outside the image" for the projector.
 EDGE_TO_CENTRE_PX = 0.5
+
+# A box whose bottom edge is this close to the bottom of the image (pixels) is "cut at the
+# bottom": the real contact point may be hidden below the image. YOLO cuts boxes exactly at the
+# edge; one pixel leaves room for rounding.
+CUT_AT_BOTTOM_TOLERANCE_PX = 1.0
+
+# Reasons for "no ground position" (text, so logs and the UI can show them as they are).
+REASON_NO_CAMERA = "no camera id on the detection"
+REASON_NO_CALIBRATION = "camera has no calibration"
+REASON_NO_GROUND_HIT = "camera ray does not hit the ground in the valid lens area"
+REASON_TOO_FAR = "too far"
+
+
+@dataclass(frozen=True)
+class GroundDetection:
+    """One detection placed on the ground (or the reason why it could not be).
+
+    - detection: the D1 Detection (label, confidence, camera, box); its ground_xy_m is filled
+      when there is a ground position, otherwise None.
+    - distance_m: shortest distance from the ground point to the car rectangle, meters
+      (0.0 if the point is on or inside it). None when there is no ground position.
+    - cut_at_bottom: True if the box touches the bottom of the image. Then the real contact
+      point may be hidden below the image and the TRUE distance may be SHORTER than
+      distance_m. Zones and alarm (D3, D4) must treat such a detection as possibly closer.
+    - no_position_reason: None when there is a position, otherwise one of the REASON_* texts.
+    """
+
+    detection: Detection
+    distance_m: Optional[float]
+    cut_at_bottom: bool
+    no_position_reason: Optional[str]
+
+    @property
+    def ground_xy_m(self) -> Optional[Tuple[float, float]]:
+        """Ground point (x, y) in meters in the vehicle frame, or None."""
+        return self.detection.ground_xy_m
 
 
 def contact_pixel(box_xyxy: Sequence[float]) -> Tuple[float, float]:
@@ -82,3 +124,69 @@ def max_ground_distance_from_dict(data: Dict[str, Any]) -> float:
 def load_max_ground_distance_m(path: str | Path) -> float:
     """Load max_ground_distance_m from a JSON config file (for example configs/detection.json)."""
     return max_ground_distance_from_dict(load_json_config(path))
+
+
+class GroundPositioner:
+    """Place D1 detections on the ground and measure their distance to the car rectangle.
+
+    Build it once per run from the calibration, the vehicle profile and the maximum distance.
+    Why one class: the GroundProjector and the car rectangle are prepared once, not per box.
+    """
+
+    def __init__(
+        self,
+        calibration: CalibrationFile,
+        profile: VehicleProfile,
+        max_ground_distance_m: float,
+    ) -> None:
+        """Prepare the projector and the car rectangle; check the maximum distance."""
+        if not max_ground_distance_m > 0:
+            raise ValueError(f"max_ground_distance_m must be above 0, got {max_ground_distance_m}")
+        self._projector = GroundProjector(calibration)
+        self._image_heights = {
+            camera_id: camera.image_size[1] for camera_id, camera in calibration.cameras.items()
+        }
+        self._corners = profile.footprint_corners_m()
+        self._max_distance_m = float(max_ground_distance_m)
+
+    def locate(self, detection: Detection) -> GroundDetection:
+        """Place one detection on the ground.
+
+        Input: a Detection with `camera` filled (detect_frame_set does that) and its box in
+        the raw-frame pixels of that camera (same image size as the calibration).
+        Output: a GroundDetection; when there is no honest ground point, ground_xy_m and
+        distance_m are None and no_position_reason says why.
+        """
+        camera = detection.camera
+        if camera is None:
+            return _no_position(detection, False, REASON_NO_CAMERA)
+        if camera not in self._image_heights:
+            return _no_position(detection, False, REASON_NO_CALIBRATION)
+
+        bottom = detection.box_xyxy[3]
+        cut = bottom >= self._image_heights[camera] - CUT_AT_BOTTOM_TOLERANCE_PX
+        ground = self._projector.pixel_to_ground(camera, contact_pixel(detection.box_xyxy))
+        if ground is None:
+            return _no_position(detection, cut, REASON_NO_GROUND_HIT)
+        distance = distance_to_footprint_m(ground, self._corners)
+        if distance > self._max_distance_m:
+            return _no_position(detection, cut, REASON_TOO_FAR)
+        return GroundDetection(replace(detection, ground_xy_m=ground), distance, cut, None)
+
+    def locate_all(
+        self, detections: Dict[CameraId, List[Detection]]
+    ) -> Dict[CameraId, List[GroundDetection]]:
+        """Place the detections of every camera (the output of detect_frame_set) on the ground.
+
+        Output: same cameras and order; every detection is kept, with or without a position,
+        so a missing position is never mistaken for "nothing there".
+        """
+        return {
+            camera: [self.locate(detection) for detection in camera_detections]
+            for camera, camera_detections in detections.items()
+        }
+
+
+def _no_position(detection: Detection, cut: bool, reason: str) -> GroundDetection:
+    """A GroundDetection without a ground position (ground_xy_m set to None)."""
+    return GroundDetection(replace(detection, ground_xy_m=None), None, cut, reason)
