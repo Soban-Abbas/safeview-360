@@ -1,8 +1,9 @@
 {
-  "_note": "Object detector (module D, detection/detector_config.py). weights: model file, path from the folder of THIS config file, so it does not matter where you run; an official name such as yolov8s.pt is downloaded there on first use (data/ is ignored by git). input_size_px: longest image side given to the model, a multiple of 32; smaller is faster but misses small or far objects (try 416 or 320 on a weak laptop). confidence_threshold: 0 to 1, weaker detections are dropped. classes: COCO class names to keep. device: cpu by default; a GPU (for example cuda:0) is only a speed-up.",
+  "_note": "Object detector (module D, detection/detector_config.py). weights: model file, path from the folder of THIS config file, so it does not matter where you run; an official name such as yolov8s.pt is downloaded there on first use (data/ is ignored by git). input_size_px: longest image side given to the model, a multiple of 32; smaller is faster but misses small or far objects (try 416 or 320 on a weak laptop). confidence_threshold: 0 to 1, weaker detections are dropped. classes: COCO class names to keep. device: cpu by default; a GPU (for example cuda:0) is only a speed-up. max_ground_distance_m: task D2 (detection/ground_position.py) gives no ground position for an object farther than this from the car rectangle, meters; far ground points are very inaccurate.",
   "weights": "../data/models/yolov8s.pt",
   "input_size_px": 640,
   "confidence_threshold": 0.35,
   "classes": ["person", "bicycle", "car", "motorcycle", "bus", "truck"],
-  "device": "cpu"
+  "device": "cpu",
+  "max_ground_distance_m": 20.0
 }

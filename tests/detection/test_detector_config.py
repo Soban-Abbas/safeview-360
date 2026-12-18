@@ -86,3 +86,9 @@ def test_missing_and_unknown_keys_are_refused():
         detector_config_from_dict(data)
     with pytest.raises(ValueError, match="confidence"):
         detector_config_from_dict({**_good(), "confidence": 0.5})
+
+
+def test_ground_distance_key_is_left_for_task_d2():
+    """max_ground_distance_m belongs to ground_position.py; the detector must not reject it."""
+    config = detector_config_from_dict({**_good(), "max_ground_distance_m": 20.0})
+    assert config.weights == "model.pt"

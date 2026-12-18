@@ -15,6 +15,10 @@ from safeview360.core.config import load_json_config
 # Keys of the config. Keys starting with "_" (for example "_note") are comments.
 CONFIG_KEYS = ("weights", "input_size_px", "confidence_threshold", "classes", "device")
 
+# Keys in the same file that belong to other parts of module D; the detector ignores them.
+# max_ground_distance_m is read by detection/ground_position.py (task D2).
+OTHER_MODULE_KEYS = ("max_ground_distance_m",)
+
 # YOLOv8 halves the image 5 times (2^5 = 32), so its input size must be a multiple of 32 pixels.
 INPUT_SIZE_STEP_PX = 32
 
@@ -62,7 +66,11 @@ def detector_config_from_dict(data: Dict[str, Any]) -> DetectorConfig:
     Raises ValueError naming the key if one is missing, unknown or of the wrong type.
     "device" may be left out (then "cpu").
     """
-    unknown = [key for key in data if not str(key).startswith("_") and key not in CONFIG_KEYS]
+    unknown = [
+        key
+        for key in data
+        if not str(key).startswith("_") and key not in CONFIG_KEYS + OTHER_MODULE_KEYS
+    ]
     if unknown:
         raise ValueError(f"Detection config: unknown key(s) {unknown}")
     missing = [key for key in CONFIG_KEYS if key not in data and key != "device"]
