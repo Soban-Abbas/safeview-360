@@ -125,5 +125,7 @@ def draw_zone_detections(
             cv2.circle(result, centre, CUT_RING_RADIUS_PX, colour, LINE_THICKNESS_PX)
         label = f"{item.detection.detection.label} {item.distance_m:.1f}m {item.zone.value}"
         position = (centre[0] + DOT_RADIUS_PX + 3, centre[1] + 4)
+        # Dark outline first, then the text: readable on light and dark ground.
+        cv2.putText(result, label, position, FONT, FONT_SCALE, DOT_OUTLINE_COLOUR, 3)
         cv2.putText(result, label, position, FONT, FONT_SCALE, colour, 1)
     return result
