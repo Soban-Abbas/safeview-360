@@ -199,7 +199,16 @@ class GroundPositioner:
 
         Output: same cameras and order; every detection is kept, with or without a position,
         so a missing position is never mistaken for "nothing there".
+        Raises ValueError if a detection's camera is not the camera it is listed under.
+        Why: otherwise one camera's box could go through another camera's calibration and give
+        a wrong point without any warning.
         """
+        for camera, camera_detections in detections.items():
+            for detection in camera_detections:
+                if detection.camera != camera:
+                    raise ValueError(
+                        f"Detection of camera {detection.camera} is listed under camera {camera}"
+                    )
         return {
             camera: [self.locate(detection) for detection in camera_detections]
             for camera, camera_detections in detections.items()

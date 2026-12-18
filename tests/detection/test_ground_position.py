@@ -262,3 +262,10 @@ def test_ground_detection_valid_forms_are_accepted():
     assert GroundDetection(placed, 1.0, False, None).distance_m == 1.0
     not_placed = Detection("car", 0.8, (70.0, 40.0, 90.0, 80.0), CameraId.FRONT)
     assert GroundDetection(not_placed, None, True, REASON_TOO_FAR).ground_xy_m is None
+
+
+def test_locate_all_refuses_a_detection_under_the_wrong_camera():
+    """A LEFT box listed under RIGHT must not go through the RIGHT calibration."""
+    left_box = Detection("car", 0.9, LOWER_MIDDLE_BOX, camera=CameraId.LEFT)
+    with pytest.raises(ValueError, match="listed under"):
+        _fisheye_positioner().locate_all({CameraId.RIGHT: [left_box]})
