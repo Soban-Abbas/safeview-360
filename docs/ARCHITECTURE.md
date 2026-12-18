@@ -92,8 +92,10 @@ safeview-360/
   `locate(detection) -> GroundDetection`, `locate_all(dict[CameraId, list[Detection]])`.
   `GroundDetection`: `detection` (with `ground_xy_m` filled or None), `distance_m` (to the car
   rectangle, or None), `cut_at_bottom`, `no_position_reason` (None or text).
-- `detection.zones.ZoneResult`: `zone` (`GREEN`/`YELLOW`/`RED`/`BLIND`/`UNKNOWN`), `distance_m`
-  (None for UNKNOWN), `detection` (the D2 `GroundDetection`), `moved_closer_by_cut`.
+- `detection.zones.ZoneResult`: `zone` (`GREEN`/`YELLOW`/`RED`/`BLIND`/`UNKNOWN`/`FAULT`),
+  `distance_m` (the D2 distance, None without a ground position), `detection` (the D2
+  `GroundDetection`), `moved_closer_by_cut`; checks itself. `ZONE_RANK`: RED = BLIND < YELLOW <
+  GREEN (UNKNOWN and FAULT unranked).
   `classify(ground_detection, limits, blind_region=None)`, `classify_all(...)` takes the output of
   `locate_all`; `blind_region` = a function (x, y) meters -> bool, from D5.
 
