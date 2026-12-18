@@ -78,18 +78,24 @@ All lengths in meters. Unknown keys, a missing required key or an unsupported `s
 | `front_overhang_m` | number | Front bumper to front axle centre |
 | `rear_overhang_m` | number | Rear axle centre to rear bumper |
 | `track_width_m` | number or `null` (optional) | Left wheel centre to right wheel centre; not larger than `width_m` |
+| `zones` | object (optional, D3) | Safety-zone limits in meters from the car RECTANGLE: `{"red_m": 0.5, "yellow_m": 1.5}`. Left out = these defaults (`vehicle/zone_distances.py`). If present, both keys are required, no other key, not `null` |
 
 Rules: every number is positive and finite (`true`/`false` are refused, although Python treats `true` as 1);
 `front_overhang_m + wheelbase_m + rear_overhang_m = length_m` within 0.005 m (rounded brochure values in mm
 can be about 1.5 mm off; the wrong stitch.json rear overhang is 79 mm off and is refused).
+`zones`: `red_m` and `yellow_m` are positive finite numbers (not `true`/`false`) and `red_m < yellow_m`.
+The block was added in D3 WITHOUT a new schema_version: it is optional, so every older file
+(such as `configs/vehicles/avm_slam_data1.json`) still loads and uses the defaults, and
+`save()` writes `zones` only when the profile has it (an old file is saved back unchanged).
+Read the limits with `profile.zone_distances()` (block or defaults). The same limits are used on
+every side of the car and for every object class. Zone rules: docs/modules/D-detection.md.
 
 Position in the vehicle frame (origin = centre of the footprint, the middle of the LENGTH, not of the wheelbase):
 front bumper at `y = +length/2`, rear bumper at `y = -length/2`, sides at `x = +-width/2`.
 Helpers: `footprint_corners_m()`, `front_axle_y_m()`, `rear_axle_y_m()`.
 Worked example (data1): front axle `y = 2.436 - 0.983 = 1.453`, rear axle `y = -2.436 + 0.979 = -1.457`, 2.910 m apart.
 
-Not in schema 1 (added later by the task that needs them): safety-zone distances (D3) and suggested
-camera mounts (F1b). The car corners in `configs/seam_fixed.json` are not yet taken from the profile
+Not in schema 1 yet (added later by the task that needs it): suggested camera mounts (F1b). The car corners in `configs/seam_fixed.json` are not yet taken from the profile
 (later task; for data1 they are the same car).
 
 ## Notes
