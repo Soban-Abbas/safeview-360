@@ -63,6 +63,25 @@ class GroundDetection:
     cut_at_bottom: bool
     no_position_reason: Optional[str]
 
+    def __post_init__(self) -> None:
+        """Raise ValueError unless the fields agree with each other.
+
+        Allowed: a position with distance >= 0 and no reason, OR no position, no distance and
+        a reason. Why: zones (D3) read only one of these fields; a mixed object (a distance
+        AND a reason) would make "no position" and "close" disagree.
+        """
+        has_position = self.detection.ground_xy_m is not None
+        if has_position:
+            if self.distance_m is None or not self.distance_m >= 0:
+                raise ValueError(f"A ground position needs a distance >= 0, got {self.distance_m}")
+            if self.no_position_reason is not None:
+                raise ValueError("A detection with a ground position must not have a reason")
+        else:
+            if self.distance_m is not None:
+                raise ValueError("A detection without a ground position must not have a distance")
+            if not self.no_position_reason:
+                raise ValueError("A detection without a ground position needs a reason")
+
     @property
     def ground_xy_m(self) -> Optional[Tuple[float, float]]:
         """Ground point (x, y) in meters in the vehicle frame, or None."""

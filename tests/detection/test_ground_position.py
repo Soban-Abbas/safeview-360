@@ -14,6 +14,7 @@ from safeview360.detection.ground_position import (
     REASON_NO_CAMERA,
     REASON_NO_GROUND_HIT,
     REASON_TOO_FAR,
+    GroundDetection,
     GroundPositioner,
     contact_pixel,
     distance_to_footprint_m,
@@ -236,3 +237,28 @@ def test_locate_all_keeps_every_detection_and_camera():
     assert results[CameraId.LEFT][0].ground_xy_m is not None
     assert results[CameraId.LEFT][1].ground_xy_m is None
     assert results[CameraId.RIGHT] == []
+
+
+@pytest.mark.parametrize(
+    "ground, distance, reason",
+    [
+        ((0.0, 3.0), 1.0, REASON_TOO_FAR),  # position and a reason
+        ((0.0, 3.0), None, None),  # position without a distance
+        ((0.0, 3.0), -0.5, None),  # negative distance
+        (None, 1.0, REASON_TOO_FAR),  # no position but a distance
+        (None, None, None),  # no position and no reason
+    ],
+)
+def test_ground_detection_fields_must_agree(ground, distance, reason):
+    """A GroundDetection is either "placed" or "not placed, with a reason", never a mix."""
+    detection = Detection("car", 0.8, (70.0, 40.0, 90.0, 80.0), CameraId.FRONT, ground)
+    with pytest.raises(ValueError):
+        GroundDetection(detection, distance, False, reason)
+
+
+def test_ground_detection_valid_forms_are_accepted():
+    """The two allowed forms can be built by hand (D3 tests will do this)."""
+    placed = Detection("car", 0.8, (70.0, 40.0, 90.0, 80.0), CameraId.FRONT, (0.0, 3.0))
+    assert GroundDetection(placed, 1.0, False, None).distance_m == 1.0
+    not_placed = Detection("car", 0.8, (70.0, 40.0, 90.0, 80.0), CameraId.FRONT)
+    assert GroundDetection(not_placed, None, True, REASON_TOO_FAR).ground_xy_m is None
