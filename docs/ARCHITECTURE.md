@@ -52,10 +52,11 @@ safeview-360/
     io/                         # FrameSource + image_sequence, video_files, live_cameras
     calibration/                # model.py (schema), intrinsic.py, extrinsic.py, verify.py, cli.py
       importers/                # avm_slam.py (stitch.json -> our format)
-    vehicle/                    # profile.py, presets
+    vehicle/                    # profile.py, validation.py, zone_distances.py, presets
     geometry/                   # ground_projection.py (pixel <-> ground meters)
     birdseye/                   # canvas.py, warp.py, seam_fixed.py, seam_overlap.py, seam_adjust.py,
-                                # seam_smart.py, blend.py, render.py
+                                # seam_smart.py, blend.py, render.py, car_icon.py,
+                                # scale_bar.py, zone_overlay.py
     detection/                  # detector.py (interface), detector_config.py,
                                 # yolo_detector.py (YOLO wrapper), ground_position.py,
                                 # zones.py, alarm.py
@@ -76,8 +77,10 @@ safeview-360/
   `validate()`.
 - `vehicle.profile.VehicleProfile`: `name`, `length_m`, `width_m`, `height_m` (optional), `wheelbase_m`,
   `front_overhang_m`, `rear_overhang_m`, `track_width_m` (optional), `description`, `schema_version`;
-  `load(path)`, `save(path)`, `validate()`, `footprint_corners_m()`. Format in
-  `docs/modules/B-calibration.md`. Later tasks add `zones` (D3) and `suggested_camera_mounts` (F1b).
+  `zones` (optional `ZoneDistances`: `red_m`, `yellow_m`; D3);
+  `load(path)`, `save(path)`, `validate()`, `footprint_corners_m()`, `zone_distances()` (the
+  `zones` block or the defaults). Format in `docs/modules/B-calibration.md`. A later task adds
+  `suggested_camera_mounts` (F1b).
 - `geometry.ground_projection.GroundProjector`: `pixel_to_ground(camera, xy) -> (x_m, y_m)` and
   `ground_to_pixel(camera, xy_m) -> (u, v)`.
 - `detection.detector.Detection`: `camera`, `label`, `confidence`, `box_xyxy`, `ground_xy_m`.
@@ -89,7 +92,12 @@ safeview-360/
   `locate(detection) -> GroundDetection`, `locate_all(dict[CameraId, list[Detection]])`.
   `GroundDetection`: `detection` (with `ground_xy_m` filled or None), `distance_m` (to the car
   rectangle, or None), `cut_at_bottom`, `no_position_reason` (None or text).
-- `detection.zones.ZoneResult`: `zone` (`GREEN`/`YELLOW`/`RED`/`BLIND`), `distance_m`.
+- `detection.zones.ZoneResult`: `zone` (`GREEN`/`YELLOW`/`RED`/`BLIND`/`UNKNOWN`/`FAULT`),
+  `distance_m` (the D2 distance, None without a ground position), `detection` (the D2
+  `GroundDetection`), `moved_closer_by_cut`; checks itself. `ZONE_RANK`: RED = BLIND < YELLOW <
+  GREEN (UNKNOWN and FAULT unranked).
+  `classify(ground_detection, limits, blind_region=None)`, `classify_all(...)` takes the output of
+  `locate_all`; `blind_region` = a function (x, y) meters -> bool, from D5.
 
 ## Technology
 Python, OpenCV (fisheye calibration, projection), NumPy, Ultralytics YOLOv8 (small pretrained model),

@@ -19,7 +19,7 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
 |---|---|---|---|
 | D1 | `Detector` wrapper around YOLOv8 (model name in config, weights downloaded at run time, never committed), batch of 4 frames, `Detection` dataclass | Test with a fake detector; script runs on one dataset frame | DONE |
 | D2 | Box to ground meters using `GroundProjector`; distance to the car rectangle | Unit tests with a fake calibration and known points | DONE |
-| D3 | Zones: classify distance into GREEN/YELLOW/RED/BLIND using profile settings; draw helper for the bird's-eye view | Tests for every boundary | TODO |
+| D3 | Zones: classify distance into GREEN/YELLOW/RED/BLIND using profile settings; draw helper for the bird's-eye view | Tests for every boundary | DONE |
 | D4 | Alarm logic (state machine, debounce, hold time) and sound playback behind a small interface (so tests use a fake) | State machine tests | TODO |
 | D5 | Blind-spot region from calibration coverage | Test with a synthetic calibration | TODO |
 | D6 | Evaluation script: alarm accuracy (correct, missed, false), alarm delay, fps, distance error against Blender ground truth | Table for the report | TODO |
@@ -71,6 +71,84 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   detects on a smaller image, the box must be scaled back first.
 - Accuracy is not measured yet: distance error against Blender ground truth is D6.
 
+## Safety zones (D3)
+- Code: `detection/zones.py` (`Zone`, `ZoneResult`, `ZONE_RANK`, `zone_for_distance`,
+  `zone_without_position`, `classify`, `classify_all`), limits in `vehicle/zone_distances.py` (`ZoneDistances`), drawing in
+  `birdseye/zone_overlay.py`.
+- Limits come from the vehicle profile (`profile.zone_distances()`): its optional `zones` block, or
+  the defaults **red 0.5 m, yellow 1.5 m**, measured from the car RECTANGLE (the D2 `distance_m`),
+  not from the car centre. The same limits on every side and for every object class.
+  Format: "Vehicle profile format" in docs/modules/B-calibration.md.
+- Rules, in this order:
+  1. No ground position (D2 `no_position_reason` set), `distance_m` None. Never GREEN:
+     "we do not know where it is" is not "it is far away".
+     - "no camera id on the detection" or "camera has no calibration" -> **FAULT**: a setup or
+       program error, not something seen on the ground. Shown as "system fault: check the
+       calibration", never as a position.
+     - "camera ray does not hit the ground in the valid lens area" AND `cut_at_bottom` ->
+       **RED** (`moved_closer_by_cut` = True). On a fisheye the bottom corners of the image are
+       outside the valid lens area but show ground right beside the car corners; a box that
+       fills the bottom of the image is as close as this camera can see.
+     - no ground hit (not cut), or "too far" (cut or not) -> **UNKNOWN**.
+  2. `distance_m <= red_m` -> **RED** (also on or under the car, distance 0).
+  3. The ground point is inside the blind region -> **BLIND** (see below).
+  4. `distance_m <= yellow_m` -> **YELLOW**, otherwise **GREEN** (up to D2's 20 m maximum).
+  5. `cut_at_bottom` (the true distance may be shorter): the zone moves ONE step closer,
+     GREEN -> YELLOW and YELLOW -> RED (`moved_closer_by_cut` = True). RED and BLIND stay.
+     A cut box can never get a farther zone than an uncut box at the same distance.
+  A distance exactly ON a limit goes to the closer zone (0.5 m = RED, 1.5 m = YELLOW): the
+  distance is approximate, so a tie is decided on the safe side.
+- `ZoneResult` checks itself (ValueError): `distance_m` equals the D2 distance; GREEN, YELLOW
+  and BLIND need a ground position; UNKNOWN and FAULT have none; a zone without a position must
+  be the one `zone_without_position` gives; `moved_closer_by_cut` only for a cut box that ended
+  YELLOW or RED.
+- `ZONE_RANK` is the one shared danger order: RED = BLIND (0) < YELLOW (1) < GREEN (2). UNKNOWN
+  and FAULT are not in it (they say nothing about distance); D4 handles them on their own.
+- Blind zone: ground next to the car that NO camera sees well (from the calibration coverage).
+  An object there may not be seen at all, or only badly, so it counts as dangerous.
+  D3 only gives the hook: `classify(..., blind_region)` takes a function "is this ground point
+  blind?"; D5 builds that function from the calibration. Until D5 there is no blind region
+  (`None`) and nothing is BLIND. The function must return a bool (TypeError otherwise, so a
+  forgotten `return` is not read as "not blind"); its own errors are passed on (fail loudly).
+  The area under the car is NOT the blind zone: a point there has
+  distance 0 and is RED. RED is checked before BLIND, so a very near object stays RED.
+- What D4 (alarm) must do with each zone:
+  - RED and BLIND: alarm (with D4's debounce and hold time).
+  - YELLOW: warning only, no alarm sound.
+  - GREEN: nothing.
+  - UNKNOWN never STARTS an alarm (there is no distance to judge). The project has no object
+    tracking, so D4 cannot know whether an UNKNOWN box is the object that was RED. Rule, per
+    camera: while the alarm is on, if a camera that gave a RED or BLIND detection since the
+    alarm started now gives an UNKNOWN detection with reason "no ground hit", the hold timer
+    restarts on that frame (the object may have moved into the part of the image D2 cannot
+    place). UNKNOWN "too far" never restarts it. Otherwise the alarm clears when the hold time
+    ends with no RED or BLIND detection. Shown to the driver as "seen, distance unknown".
+    Because the rule is per camera, a different object on the same camera can also keep the
+    alarm on: the safe side.
+  - FAULT: never starts, keeps or clears an alarm; shown as "system fault: check the
+    calibration" for as long as it happens.
+- Drawing: `build_zone_rings(canvas, profile)` once per run, `draw_zone_rings(image, rings)` per
+  frame: the red and yellow limits as lines (a rounded rectangle around the car, the pixels
+  just inside each limit). `draw_zone_detections(image, canvas, results)`: one dot per detection
+  with a position, in its zone colour (magenta = BLIND), a circle = cut at the bottom. Detections
+  without a ground point (UNKNOWN, FAULT, and RED for a cut box without a ground hit) are not
+  drawn; the caller lists them in text.
+
+### Limits of the zones (say these in the report)
+- A zone is only as good as the D2 distance (flat ground, bottom-centre guess, see above). The
+  distance error is measured in D6; the 0.5 / 1.5 m defaults are not tuned on real data.
+- The cut rule is one zone step, not a measured margin: a cut box at 10 m becomes YELLOW, even
+  though it is probably not that close.
+- No blind zone until D5.
+- Dark fisheye ring (D2 limit): between the visible lens circle and B4's lens limit there is a
+  thin dark ring where B4 still gives a number, and it can be wrong. A near object whose
+  bottom-centre falls there could get a wrong distance and even be shown GREEN. Unlikely, since
+  nothing is visible in that ring, but not impossible. Fixed by the lens-circle mask planned
+  in D5.
+- A box without a ground hit that is NOT cut stays UNKNOWN and never starts an alarm, even if
+  it is near (for example its bottom-centre in the outer corner of a fisheye image but the box
+  not reaching the image bottom).
+
 ## Notes
 - Detection output is an aid, not a guarantee. Report errors honestly.
 - `data1` has no people. Test people and vehicles with Blender scenes (module G).
@@ -104,7 +182,21 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   near corner of the dark car; frame 790 back camera: the nose of the white car), except the
   frame 790 left-camera dot, which is about 1 m in front of the same white car (car seen at an
   angle, see the limits). Far cars (9 to 16 m) are off the canvas and only printed.
-- Next task: D3 (zones from `distance_m`; treat `cut_at_bottom` as possibly closer)
+- D3 DONE (2026-12-18): `detection/zones.py`, `vehicle/zone_distances.py` (optional `zones`
+  block in the vehicle profile, schema_version stays 1), `birdseye/zone_overlay.py`. See
+  "Safety zones (D3)" above for the rules, the blind-zone hook and what D4 must do with UNKNOWN.
+  Tests: every limit just inside, exactly on and just outside (defaults and a profile block),
+  the zone order, the cut rule, UNKNOWN / FAULT / RED for each "no position" reason, refused
+  contradicting ZoneResults, the blind hook with a fake region (and non-bool answers), old
+  profile files. PR #22 review fixes: cut + no ground hit = RED, FAULT zone, ZoneResult
+  checks, `ZONE_RANK`, strict blind answer, profile `zones` type check, `--out=PATH`.
+  Check: `scripts/show_zones.py` (D1 + D2 + D3 on data1, zone lines and coloured dots on the
+  C1/C2/C3 bird's-eye, images outside the repo). Frames 700 and 790, 640 px: 9 boxes, all GREEN
+  with the default limits (the nearest is the parked car behind-left in frame 790 at 1.70 m, just
+  past yellow 1.5 m); none cut, none UNKNOWN. With a test profile (red 2.0, yellow 3.0 m, not
+  committed) the same frame 790 gives RED (1.70 m), YELLOW (2.58 m) and GREEN dots in the right
+  colours. data1 has no people, so near people are checked with Blender scenes (module G).
+- Next task: D4 (alarm state machine; RED and BLIND alarm; the per-camera UNKNOWN rule above)
 - Notes / blockers: none. Left for later (PR #21 review): a visible-area (lens circle) mask per
   camera to also refuse the thin dark fisheye ring, in D5, which needs that mask anyway; move
   `CUT_AT_BOTTOM_TOLERANCE_PX` (1 pixel) to `configs/detection.json` only if D6 shows it matters.
