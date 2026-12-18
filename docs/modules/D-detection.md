@@ -105,4 +105,6 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   frame 790 left-camera dot, which is about 1 m in front of the same white car (car seen at an
   angle, see the limits). Far cars (9 to 16 m) are off the canvas and only printed.
 - Next task: D3 (zones from `distance_m`; treat `cut_at_bottom` as possibly closer)
-- Notes / blockers: none
+- Notes / blockers: none. Left for later (PR #21 review): a visible-area (lens circle) mask per
+  camera to also refuse the thin dark fisheye ring, in D5, which needs that mask anyway; move
+  `CUT_AT_BOTTOM_TOLERANCE_PX` (1 pixel) to `configs/detection.json` only if D6 shows it matters.
