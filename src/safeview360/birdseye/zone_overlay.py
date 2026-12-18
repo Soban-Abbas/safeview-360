@@ -9,8 +9,9 @@ How it works (like the car icon): build_zone_rings runs ONCE per run. It measure
 canvas pixel centre, the distance to the car rectangle, and keeps the pixels in a thin band
 just INSIDE each limit (so the line marks the last pixels that still belong to the zone).
 draw_zone_rings paints those pixels on each frame. draw_zone_detections draws one dot per
-detection that has a ground position, coloured by its zone; UNKNOWN has no point and is not
-drawn (the caller lists it in text instead).
+detection that has a ground position, coloured by its zone; detections without a ground point
+(UNKNOWN, FAULT, and RED for a cut box without a ground hit) are not drawn (the caller lists
+them in text instead).
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ ZONE_COLOURS: Dict[Zone, Tuple[int, int, int]] = {
     Zone.RED: (0, 0, 255),
     Zone.BLIND: (255, 0, 255),  # magenta: different from every distance zone
     Zone.UNKNOWN: (160, 160, 160),  # grey (only used for text or legends; no point to draw)
+    Zone.FAULT: (255, 255, 255),  # white (only used for text or legends; no point to draw)
 }
 
 RING_WIDTH_PX = 2  # thickness of each zone line, pixels
@@ -104,7 +106,8 @@ def draw_zone_detections(
 ) -> np.ndarray:
     """Return a copy of the image with one dot per detection, coloured by its zone.
 
-    Detections without a ground point (UNKNOWN) and points outside the canvas are skipped.
+    Detections without a ground point (UNKNOWN, FAULT, a cut box without a ground hit) and
+    points outside the canvas are skipped.
     A circle around the dot = the box was cut at the image bottom (may be closer).
     The label is "<class> <distance> m <zone>".
     """

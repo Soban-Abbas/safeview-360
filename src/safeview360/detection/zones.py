@@ -1,11 +1,15 @@
-"""Safety zones: the D2 distance of a detection -> GREEN, YELLOW, RED, BLIND or UNKNOWN (D3).
+"""Safety zones (D3): the D2 result of a detection -> GREEN, YELLOW, RED, BLIND, UNKNOWN, FAULT.
 
 Input: GroundDetection from D2 (ground point, distance to the car RECTANGLE in meters, the
 cut_at_bottom flag, or the reason why there is no position). Limits: ZoneDistances from the
 vehicle profile (defaults red 0.5 m, yellow 1.5 m; the same on every side and for every class).
 
 Rules, in this order (docs/modules/D-detection.md, "Safety zones (D3)"):
-1. No ground position            -> UNKNOWN (never GREEN: "we do not know" is not "safe").
+1. No ground position (never GREEN: "we do not know" is not "safe"):
+   - "no camera id" or "camera has no calibration"   -> FAULT (a setup or program error).
+   - no ground hit AND cut at the image bottom        -> RED: the box fills the bottom of the
+     image, the ground closest to the car that this camera can see.
+   - no ground hit (not cut), or "too far"            -> UNKNOWN.
 2. distance <= red_m             -> RED (also on or under the car, distance 0).
 3. point inside the blind region -> BLIND (region given by D5; empty until D5 exists).
 4. distance <= yellow_m          -> YELLOW, otherwise GREEN.
@@ -21,7 +25,12 @@ from enum import Enum
 from typing import Callable, Dict, List, Optional, Tuple
 
 from safeview360.core.types import CameraId
-from safeview360.detection.ground_position import GroundDetection
+from safeview360.detection.ground_position import (
+    REASON_NO_CALIBRATION,
+    REASON_NO_CAMERA,
+    REASON_NO_GROUND_HIT,
+    GroundDetection,
+)
 from safeview360.vehicle.zone_distances import ZoneDistances
 
 # A blind region answers one question: is this ground point (x, y in meters, vehicle frame)
@@ -37,6 +46,11 @@ class Zone(Enum):
     RED = "red"  # very near: alarm (D4)
     BLIND = "blind"  # in the blind region (D5): alarm like RED (D4)
     UNKNOWN = "unknown"  # no ground position: never treated as safe (D4)
+    FAULT = "fault"  # no camera id or no calibration: a setup error, not a seen position
+
+
+# D2 reasons that mean the program or the setup is wrong (not "the object is somewhere").
+FAULT_REASONS = (REASON_NO_CAMERA, REASON_NO_CALIBRATION)
 
 
 @dataclass(frozen=True)
@@ -44,10 +58,11 @@ class ZoneResult:
     """The zone of one detection, with what it was decided from.
 
     - zone: the Zone.
-    - distance_m: the D2 distance to the car rectangle (meters), None for UNKNOWN.
+    - distance_m: the D2 distance to the car rectangle (meters); None when D2 found no
+      ground position (UNKNOWN, FAULT, and RED for a cut box without a ground hit).
     - detection: the D2 GroundDetection (label, camera, box, ground point, reason).
-    - moved_closer_by_cut: True when cut_at_bottom moved the zone one step closer
-      (GREEN -> YELLOW or YELLOW -> RED), so the UI and logs can say why.
+    - moved_closer_by_cut: True when cut_at_bottom made the zone closer (GREEN -> YELLOW,
+      YELLOW -> RED, or no ground hit -> RED), so the UI and logs can say why.
     """
 
     zone: Zone
@@ -91,12 +106,12 @@ def classify(
 
     Inputs: item = a GroundDetection from D2; limits = profile.zone_distances();
     blind_region = from D5, or None (no blind region known yet: nothing is BLIND).
-    Output: a ZoneResult.
+    Output: a ZoneResult. Never GREEN without a ground position.
     Why RED is checked before BLIND: a very near object is RED whatever the camera
     coverage, and the area under the car (distance 0) stays RED.
     """
     if item.ground_xy_m is None or item.distance_m is None:
-        return ZoneResult(Zone.UNKNOWN, None, item)
+        return _zone_without_position(item)
     distance = item.distance_m
     if distance <= limits.red_m:
         return ZoneResult(Zone.RED, distance, item)
@@ -108,6 +123,21 @@ def classify(
     return ZoneResult(zone, distance, item)
 
 
+def _zone_without_position(item: GroundDetection) -> ZoneResult:
+    """Zone of a detection that D2 could not place on the ground (rule 1 in the header).
+
+    Why a cut box without a ground hit is RED: on a fisheye, the bottom corners of the image are
+    outside the valid lens area but show ground right beside the car corners. A box that fills
+    the bottom of the image there is as close as this camera can see, so it must not wait as
+    UNKNOWN (UNKNOWN never starts an alarm).
+    """
+    if item.no_position_reason in FAULT_REASONS:
+        return ZoneResult(Zone.FAULT, None, item)
+    if item.cut_at_bottom and item.no_position_reason == REASON_NO_GROUND_HIT:
+        return ZoneResult(Zone.RED, None, item, moved_closer_by_cut=True)
+    return ZoneResult(Zone.UNKNOWN, None, item)
+
+
 def classify_all(
     results: Dict[CameraId, List[GroundDetection]],
     limits: ZoneDistances,
@@ -115,7 +145,7 @@ def classify_all(
 ) -> Dict[CameraId, List[ZoneResult]]:
     """Classify every detection of every camera (the output of GroundPositioner.locate_all).
 
-    Output: same cameras and order; every detection is kept (an UNKNOWN is not dropped).
+    Output: same cameras and order; every detection is kept (UNKNOWN and FAULT included).
     """
     return {
         camera: [classify(item, limits, blind_region) for item in items]

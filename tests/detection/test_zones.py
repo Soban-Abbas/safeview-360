@@ -12,6 +12,8 @@ import pytest
 from safeview360.core.types import CameraId
 from safeview360.detection.detector import Detection
 from safeview360.detection.ground_position import (
+    REASON_NO_CALIBRATION,
+    REASON_NO_CAMERA,
     REASON_NO_GROUND_HIT,
     REASON_TOO_FAR,
     GroundDetection,
@@ -148,13 +150,25 @@ def test_move_one_zone_closer_keeps_other_zones():
         assert move_one_zone_closer(zone) is zone
 
 
-@pytest.mark.parametrize("cut", [False, True])
-@pytest.mark.parametrize("reason", [REASON_NO_GROUND_HIT, REASON_TOO_FAR])
-def test_no_position_is_unknown_never_green(reason, cut):
-    """Without a ground position the zone is UNKNOWN, with no distance."""
+@pytest.mark.parametrize(
+    "reason, cut, zone",
+    [
+        (REASON_NO_GROUND_HIT, False, Zone.UNKNOWN),
+        (REASON_NO_GROUND_HIT, True, Zone.RED),  # fills the closest ground the camera sees
+        (REASON_TOO_FAR, False, Zone.UNKNOWN),
+        (REASON_TOO_FAR, True, Zone.UNKNOWN),  # too far stays UNKNOWN, even when cut
+        (REASON_NO_CAMERA, False, Zone.FAULT),
+        (REASON_NO_CAMERA, True, Zone.FAULT),
+        (REASON_NO_CALIBRATION, False, Zone.FAULT),
+        (REASON_NO_CALIBRATION, True, Zone.FAULT),
+    ],
+)
+def test_no_position_is_never_green(reason, cut, zone):
+    """Without a ground position: FAULT (setup error), RED (cut, no ground hit) or UNKNOWN."""
     result = classify(no_position(reason, cut), DEFAULTS)
-    assert result.zone is Zone.UNKNOWN
+    assert result.zone is zone
     assert result.distance_m is None
+    assert result.moved_closer_by_cut is (zone is Zone.RED)
     assert result.detection.no_position_reason == reason
 
 
