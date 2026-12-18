@@ -70,6 +70,7 @@ def test_contact_pixel_is_bottom_centre_in_projector_pixels():
     [
         ((0.0, 0.0), 0.0),  # car centre
         ((1.0, 2.0), 0.0),  # exactly on a corner
+        ((1.0, 0.5), 0.0),  # exactly on the right edge, not a corner
         ((-0.5, 1.9), 0.0),  # inside
         ((0.0, 2.6), 0.6),  # in front of the bumper
         ((0.3, -3.0), 1.0),  # behind the rear bumper
