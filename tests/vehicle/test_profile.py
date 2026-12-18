@@ -9,7 +9,7 @@ from typing import Any, Dict
 
 import pytest
 
-from safeview360.vehicle.profile import VehicleProfile, VehicleProfileError
+from safeview360.vehicle.profile import VehicleProfile, VehicleProfileError, ZoneDistances
 
 
 def fake_profile_data() -> Dict[str, Any]:
@@ -165,3 +165,50 @@ def test_shipped_example_profiles_load():
     assert paths, "configs/vehicles/ should hold at least one example profile"
     for path in paths:
         VehicleProfile.load(path)
+
+
+def test_file_without_zones_uses_the_defaults(tmp_path: Path):
+    """A pre-D3 file (no "zones") loads, gets the 0.5 / 1.5 m defaults, and saves unchanged."""
+    path = write_json(tmp_path, fake_profile_data())
+    profile = VehicleProfile.load(path)
+    assert profile.zones is None
+    assert profile.zone_distances() == ZoneDistances(red_m=0.5, yellow_m=1.5)
+    assert "zones" not in profile.to_dict()
+
+
+def test_file_with_zones_block(tmp_path: Path):
+    """A "zones" block is read, used, and written back by save()."""
+    data = fake_profile_data()
+    data["zones"] = {"red_m": 0.8, "yellow_m": 2.0}
+    profile = VehicleProfile.load(write_json(tmp_path, data))
+    assert profile.zone_distances() == ZoneDistances(red_m=0.8, yellow_m=2.0)
+    out = tmp_path / "out.json"
+    profile.save(out)
+    assert json.loads(out.read_text(encoding="utf-8"))["zones"] == {"red_m": 0.8, "yellow_m": 2.0}
+    assert VehicleProfile.load(out) == profile
+
+
+@pytest.mark.parametrize(
+    "zones, message",
+    [
+        ({"red_m": 1.5, "yellow_m": 0.5}, "smaller than"),
+        ({"red_m": -1.0, "yellow_m": 1.5}, "positive finite"),
+        ({"red_m": 0.5, "yellow_m": 1.5, "blue_m": 9}, "Unknown key"),
+        ({"red_m": 0.5}, "missing"),
+        (None, "must be an object"),
+    ],
+)
+def test_bad_zones_block_is_refused(tmp_path: Path, zones, message):
+    """Swapped, negative, unknown-key, half-filled and null zones blocks give a clear error."""
+    data = fake_profile_data()
+    data["zones"] = zones
+    with pytest.raises(VehicleProfileError, match=message):
+        VehicleProfile.load(write_json(tmp_path, data))
+
+
+def test_shipped_data1_profile_has_default_zones():
+    """configs/vehicles/avm_slam_data1.json (written before D3) still loads, with defaults."""
+    path = Path(__file__).resolve().parents[2] / "configs" / "vehicles" / "avm_slam_data1.json"
+    profile = VehicleProfile.load(path)
+    assert profile.zones is None
+    assert profile.zone_distances() == ZoneDistances()

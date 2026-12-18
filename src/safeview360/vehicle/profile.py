@@ -28,9 +28,10 @@ from safeview360.vehicle.validation import (
     check_text,
     check_track_width,
 )
+from safeview360.vehicle.zone_distances import ZoneDistances
 
 # Names other modules can import from here (one place for everything about the profile).
-__all__ = ["SCHEMA_VERSION", "VehicleProfile", "VehicleProfileError"]
+__all__ = ["SCHEMA_VERSION", "VehicleProfile", "VehicleProfileError", "ZoneDistances"]
 
 # Schema version written into NEW files. Raise it when the file format changes.
 SCHEMA_VERSION = 1
@@ -47,8 +48,10 @@ REQUIRED_LENGTH_KEYS = (
 # Keys that must be in every file.
 REQUIRED_KEYS = ("schema_version", "name") + REQUIRED_LENGTH_KEYS
 
-# Keys that may be left out (or set to null for the numbers = unknown).
-OPTIONAL_KEYS = ("description", "height_m", "track_width_m")
+# Keys that may be left out (or set to null for the numbers = unknown). `zones` (task D3) may
+# only be left out, not null: without it the defaults in vehicle/zone_distances.py are used, so
+# files written before D3 still load with the same schema_version 1.
+OPTIONAL_KEYS = ("description", "height_m", "track_width_m", "zones")
 
 # Order of the keys in a saved file (required and optional mixed, so it reads naturally).
 FILE_KEYS = (
@@ -62,6 +65,7 @@ FILE_KEYS = (
     "front_overhang_m",
     "rear_overhang_m",
     "track_width_m",
+    "zones",
 )
 
 
@@ -77,6 +81,8 @@ class VehicleProfile:
       front_overhang_m + wheelbase_m + rear_overhang_m must equal length_m.
     - height_m, track_width_m: optional, None when unknown (never invented).
       track_width_m = left wheel centre to right wheel centre.
+    - zones: safety-zone limits (task D3), or None = not in the file, use the defaults.
+      Read them with zone_distances(), which applies the defaults.
     - description: free text, for example where the numbers came from.
     - schema_version: version of the file format (see SCHEMA_VERSION).
 
@@ -94,6 +100,8 @@ class VehicleProfile:
     track_width_m: Optional[float] = None
     description: str = ""
     schema_version: int = SCHEMA_VERSION
+    # Last field, so code that builds a profile by position keeps working.
+    zones: Optional[ZoneDistances] = None
 
     def validate(self) -> None:
         """Check the whole profile and raise VehicleProfileError on the first problem.
@@ -114,6 +122,19 @@ class VehicleProfile:
             self.length_m, self.front_overhang_m, self.wheelbase_m, self.rear_overhang_m
         )
         check_track_width(self.track_width_m, self.width_m)
+        if self.zones is not None:
+            self.zones.validate()
+
+    def zone_distances(self) -> ZoneDistances:
+        """Return the safety-zone limits of this car: its `zones` block, or the defaults.
+
+        Why a method: callers (zones, drawing) never have to know whether the file had the
+        block; the defaults stay in one place (vehicle/zone_distances.py).
+        """
+
+        if self.zones is None:
+            return ZoneDistances()
+        return self.zones
 
     def footprint_corners_m(self) -> List[Tuple[float, float]]:
         """Return the 4 corners of the car seen from above, (x, y) in the vehicle frame.
@@ -154,10 +175,15 @@ class VehicleProfile:
         """Return the profile as a plain dict in the file's key order.
 
         Unknown optional numbers are written as null, so a person editing the file sees
-        that the field exists. Why separate from save(): tests and the UI can use it.
+        that the field exists. `zones` is written only when it is set, so a file without
+        the block is saved back unchanged (still using the defaults).
+        Why separate from save(): tests and the UI can use it.
         """
 
-        return {key: getattr(self, key) for key in FILE_KEYS}
+        data = {key: getattr(self, key) for key in FILE_KEYS if key != "zones"}
+        if self.zones is not None:
+            data["zones"] = self.zones.to_dict()
+        return data
 
     def save(self, path: str | Path) -> None:
         """Validate, then write this profile as a JSON file.
@@ -210,7 +236,10 @@ class VehicleProfile:
             raise VehicleProfileError(f"Vehicle profile is missing key(s): {missing}")
 
         # description may be missing (empty text); height_m and track_width_m may be
-        # missing or null (unknown).
+        # missing or null (unknown); zones may be missing (defaults are used).
+        zones = None
+        if "zones" in data:
+            zones = ZoneDistances.from_dict(data["zones"])
         return cls(
             name=data["name"],
             length_m=data["length_m"],
@@ -220,6 +249,7 @@ class VehicleProfile:
             rear_overhang_m=data["rear_overhang_m"],
             height_m=data.get("height_m"),
             track_width_m=data.get("track_width_m"),
+            zones=zones,
             description=data.get("description", ""),
             schema_version=data["schema_version"],
         )
