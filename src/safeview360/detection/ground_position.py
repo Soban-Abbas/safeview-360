@@ -12,7 +12,13 @@ number. Limits (flat ground, cut boxes, tall objects, fisheye corners): docs/mod
 
 from __future__ import annotations
 
-from typing import List, Sequence, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Sequence, Tuple
+
+from safeview360.core.config import load_json_config
+
+# Key in configs/detection.json: farthest allowed distance from the car rectangle, meters.
+MAX_DISTANCE_KEY = "max_ground_distance_m"
 
 # Box corners are edge positions (0 = left/top edge of the image, width = right edge), but the
 # GroundProjector puts pixel CENTRES at whole numbers (OpenCV). So an edge position minus half a
@@ -53,3 +59,26 @@ def distance_to_footprint_m(
     outside_x = max(min(xs) - x, 0.0, x - max(xs))
     outside_y = max(min(ys) - y, 0.0, y - max(ys))
     return float((outside_x**2 + outside_y**2) ** 0.5)
+
+
+def max_ground_distance_from_dict(data: Dict[str, Any]) -> float:
+    """Read max_ground_distance_m (meters) from a parsed detection config dict.
+
+    Raises ValueError if the key is missing, not a number, or not above 0.
+    Why a maximum: a pixel just below the horizon hits the flat ground very far away, and a
+    tiny pixel error there means meters of error, so such far points are not trusted.
+    """
+    if MAX_DISTANCE_KEY not in data:
+        raise ValueError(f"Detection config: missing key {MAX_DISTANCE_KEY!r}")
+    value = data[MAX_DISTANCE_KEY]
+    # bool is checked too, because in Python True counts as the number 1.
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+        raise ValueError(
+            f"Detection config: {MAX_DISTANCE_KEY} must be a number above 0, got {value!r}"
+        )
+    return float(value)
+
+
+def load_max_ground_distance_m(path: str | Path) -> float:
+    """Load max_ground_distance_m from a JSON config file (for example configs/detection.json)."""
+    return max_ground_distance_from_dict(load_json_config(path))
