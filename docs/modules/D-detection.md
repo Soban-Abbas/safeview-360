@@ -18,7 +18,7 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
 | ID | Task | Done when | Status |
 |---|---|---|---|
 | D1 | `Detector` wrapper around YOLOv8 (model name in config, weights downloaded at run time, never committed), batch of 4 frames, `Detection` dataclass | Test with a fake detector; script runs on one dataset frame | DONE |
-| D2 | Box to ground meters using `GroundProjector`; distance to the car rectangle | Unit tests with a fake calibration and known points | | DONE |
+| D2 | Box to ground meters using `GroundProjector`; distance to the car rectangle | Unit tests with a fake calibration and known points | DONE |
 | D3 | Zones: classify distance into GREEN/YELLOW/RED/BLIND using profile settings; draw helper for the bird's-eye view | Tests for every boundary | TODO |
 | D4 | Alarm logic (state machine, debounce, hold time) and sound playback behind a small interface (so tests use a fake) | State machine tests | TODO |
 | D5 | Blind-spot region from calibration coverage | Test with a synthetic calibration | TODO |
