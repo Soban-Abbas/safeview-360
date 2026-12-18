@@ -57,7 +57,8 @@ safeview-360/
     birdseye/                   # canvas.py, warp.py, seam_fixed.py, seam_overlap.py, seam_adjust.py,
                                 # seam_smart.py, blend.py, render.py
     detection/                  # detector.py (interface), detector_config.py,
-                                # yolo_detector.py (YOLO wrapper), zones.py, alarm.py
+                                # yolo_detector.py (YOLO wrapper), ground_position.py,
+                                # zones.py, alarm.py
     parking/                    # guide_lines.py, space_finder.py
     views3d/                    # fixed-angle 3D views
     evaluation/                 # metrics, comparison harness
@@ -84,6 +85,10 @@ safeview-360/
   y = row (down), always inside the frame; `camera` and `ground_xy_m` are None until `detect_frame_set` and D2 fill them.
 - `detection.detector.Detector`: `detect(frame) -> list[Detection]`, `detect_batch(frames)`;
   `detect_frame_set(detector, frame_set)` gives `dict[CameraId, list[Detection]]`.
+- `detection.ground_position.GroundPositioner(calibration, profile, max_ground_distance_m)`:
+  `locate(detection) -> GroundDetection`, `locate_all(dict[CameraId, list[Detection]])`.
+  `GroundDetection`: `detection` (with `ground_xy_m` filled or None), `distance_m` (to the car
+  rectangle, or None), `cut_at_bottom`, `no_position_reason` (None or text).
 - `detection.zones.ZoneResult`: `zone` (`GREEN`/`YELLOW`/`RED`/`BLIND`), `distance_m`.
 
 ## Technology
