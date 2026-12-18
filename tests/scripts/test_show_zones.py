@@ -94,3 +94,12 @@ def test_main_prints_zones_and_saves_the_image(script, tmp_path, capsys):
     assert "red <= 0.5 m, yellow <= 1.5 m" in printed
     assert printed.count("ground X") == 4
     assert isinstance(cv2.imread(str(out / "zones_0.jpg")), np.ndarray)
+
+
+def test_out_with_equals_sign_is_used(script, tmp_path):
+    """--out=PATH (with "=") is the folder used; without --out the script's own default."""
+    args = ["--root", "r", "--config", "c", "--calibration", "a.json"]
+    parse_args = script.parse_args  # the D2 script's parser, as show_zones uses it
+    parsed = parse_args(args + [f"--out={tmp_path}"], default_out=script.DEFAULT_OUT_DIR)
+    assert parsed.out == str(tmp_path)
+    assert parse_args(args, default_out=script.DEFAULT_OUT_DIR).out == str(script.DEFAULT_OUT_DIR)

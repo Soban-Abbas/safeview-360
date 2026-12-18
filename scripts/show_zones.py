@@ -59,10 +59,7 @@ def describe_zone(result: ZoneResult) -> str:
 
 def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) -> int:
     """Detect, place, classify, print and draw. `detector` is only given by tests."""
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if "--out" not in argv:
-        argv += ["--out", str(DEFAULT_OUT_DIR)]  # own default folder, not the D2 script's
-    args = parse_args(argv)
+    args = parse_args(argv, default_out=DEFAULT_OUT_DIR)  # own folder, not the D2 script's
     out_dir = Path(args.out)
     if is_inside_repo(out_dir):
         print(f"Refusing to write images inside the repo: {out_dir}", file=sys.stderr)

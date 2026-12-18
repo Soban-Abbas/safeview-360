@@ -68,8 +68,13 @@ TEXT_SCALE = 0.45
 CONTACT_COLOUR = (255, 0, 255)  # contact pixel on the raw frames (magenta)
 
 
-def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
-    """Read the command-line options (exactly one of --calibration or --stitch)."""
+def parse_args(
+    argv: Optional[List[str]] = None, default_out: Path = DEFAULT_OUT_DIR
+) -> argparse.Namespace:
+    """Read the command-line options (exactly one of --calibration or --stitch).
+
+    default_out: image folder when --out is not given (show_zones.py passes its own).
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", required=True, help="dataset folder, e.g. data/avm_slam/data1")
     parser.add_argument("--config", required=True, help="image sequence config (JSON)")
@@ -83,7 +88,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--detection-config", default=str(DEFAULT_DETECTION_CONFIG), help="detector config (JSON)"
     )
     parser.add_argument("--index", type=int, nargs="+", default=[700], help="frame index(es)")
-    parser.add_argument("--out", default=str(DEFAULT_OUT_DIR), help="image folder, outside repo")
+    parser.add_argument("--out", default=str(default_out), help="image folder, outside repo")
     return parser.parse_args(argv)
 
 
