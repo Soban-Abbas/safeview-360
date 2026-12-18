@@ -83,6 +83,11 @@ class LevelTrack:
             self.hold_restarted = True
         return self.on
 
+    @property
+    def cameras(self) -> frozenset:
+        """Cameras that saw the level in the current row and, while on, since it turned on."""
+        return frozenset(self._cameras)
+
     def _break_row(self) -> None:
         """The row of sightings is broken; while off, its cameras are forgotten too."""
         self.streak = 0
