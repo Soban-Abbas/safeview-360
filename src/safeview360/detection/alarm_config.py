@@ -16,6 +16,10 @@ from safeview360.core.config import load_json_config
 # Keys of the config. Keys starting with "_" (for example "_note") are comments.
 CONFIG_KEYS = ("confirm_frames", "hold_s", "max_gap_s", "yellow_warning")
 
+# Largest allowed hold_s / max_gap_s, seconds (one hour). Far above any sensible value; it only
+# stops a typo such as 1e300, which would otherwise crash later when turned into nanoseconds.
+MAX_TIME_S = 3600.0
+
 
 @dataclass(frozen=True)
 class AlarmConfig:
@@ -50,6 +54,8 @@ class AlarmConfig:
                 raise ValueError(f"{name} must be a number, got {value!r}")
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be a finite number > 0, got {value!r}")
+            if value > MAX_TIME_S:
+                raise ValueError(f"{name} must be at most {MAX_TIME_S} s, got {value!r}")
         if not isinstance(self.yellow_warning, bool):
             raise ValueError(f"yellow_warning must be true or false, got {self.yellow_warning!r}")
 

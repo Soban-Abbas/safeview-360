@@ -69,3 +69,11 @@ def test_load_from_a_file(tmp_path):
     path = tmp_path / "alarm.json"
     path.write_text(json.dumps({**GOOD, "confirm_frames": 3}), encoding="utf-8")
     assert load_alarm_config(path).confirm_frames == 3
+
+
+@pytest.mark.parametrize("key", ["hold_s", "max_gap_s"])
+def test_time_above_one_hour_is_refused(key):
+    """1e300 s (a typo) gives a clear ValueError, not an overflow later; 3600 s is allowed."""
+    with pytest.raises(ValueError, match="at most"):
+        alarm_config_from_dict({**GOOD, key: 1e300})
+    assert getattr(alarm_config_from_dict({**GOOD, key: 3600}), key) == 3600
