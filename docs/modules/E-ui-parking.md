@@ -29,7 +29,7 @@
   system fault), the stitched bird's-eye view (C2 fixed seam, C3 car icon and scale bar, D3 zone
   lines and dots), and the 4 raw cameras in one column on the right with the D1 boxes in their
   zone colour.
-- Code: `scripts/run_demo.py` (loop, keys, video), drawing in `ui/demo_layout.py`
+- Code: `scripts/run_demo.py` (loop, video), `scripts/demo_window.py` (window, keys), drawing in `ui/demo_layout.py`
   (`demo_layout`, `draw_alarm_bar`, `camera_tile`, `compose_demo_frame`, and `describe_state` /
   `describe_result`, moved here from `scripts/show_alarm_timeline.py`, which now imports them).
 - Run it (one command, from the repo root, after `pip install -e ".[detection]"`):
