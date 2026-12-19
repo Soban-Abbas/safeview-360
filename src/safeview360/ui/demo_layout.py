@@ -39,6 +39,8 @@ LEVEL_FONT_THICKNESS = 2
 TEXT_MARGIN_PX = 8
 LINE_1_Y_PX = 22  # baseline of the first bar line
 LINE_2_Y_PX = 46  # baseline of the second bar line
+FAULT_BOX_COLOUR = (0, 0, 255)  # red box behind the system-fault text
+FAULT_BOX_PAD_PX = 4  # red box margin around the fault text
 
 # Camera tiles: box line width, label size and the colour of boxes without a zone.
 TILE_BOX_THICKNESS_PX = 1
@@ -93,18 +95,39 @@ def describe_result(item: ZoneResult) -> str:
     return f"{text} ({item.detection.no_position_reason})"
 
 
-def describe_state(state: AlarmState) -> str:
-    """Text for the level: the level, then the reason, the hold restart and any fault."""
-    text = f"{state.level.value.upper():<7}"
+def reason_text(state: AlarmState) -> str:
+    """The reason part of the state: the detection behind the level, [held], the hold restart.
+
+    Empty when there is no reason (OFF). Shared by describe_state and the alarm bar.
+    """
+    text = ""
     if state.reason is not None:
-        text += f" {describe_result(state.reason)}"
+        text = describe_result(state.reason)
         if state.holding:
             text += " [held]"
     if state.hold_restarted_by is not None:
-        text += f" [hold restarted by {describe_result(state.hold_restarted_by)}]"
-    if state.faults:
-        cameras = ", ".join(c.value if c else "no camera" for c in state.fault_cameras)
-        text += f" [SYSTEM FAULT: check the calibration ({cameras})]"
+        restart = f"[hold restarted by {describe_result(state.hold_restarted_by)}]"
+        text = f"{text} {restart}" if text else restart
+    return text
+
+
+def fault_text(state: AlarmState) -> str:
+    """ "SYSTEM FAULT: check the calibration (<cameras>)", or "" when there is no fault."""
+    if not state.faults:
+        return ""
+    cameras = ", ".join(c.value if c else "no camera" for c in state.fault_cameras)
+    return f"SYSTEM FAULT: check the calibration ({cameras})"
+
+
+def describe_state(state: AlarmState) -> str:
+    """Text for the level: the level, then the reason, the hold restart and any fault."""
+    text = f"{state.level.value.upper():<7}"
+    reason = reason_text(state)
+    if reason:
+        text += f" {reason}"
+    fault = fault_text(state)
+    if fault:
+        text += f" [{fault}]"
     return text
 
 
@@ -118,11 +141,13 @@ def alarm_bar_lines(
 ) -> Tuple[str, str]:
     """The two text lines of the alarm bar.
 
-    Line 1: the D4 state (level, reason, hold, system fault). Line 2: frame number, time since
-    the first frame (from the frame timestamps) and which frame the detections come from.
-    Why: between detector frames the last detections are reused; the viewer must see that.
+    Line 1: the level, then the system fault (if any) BEFORE the reason, so a long reason can
+    never push the fault off the bar. Line 2: frame number, time since the first frame (from
+    the frame timestamps) and which frame the detections come from.
+    Why line 2: between detector frames the last detections are reused; the viewer must see it.
     """
-    line_1 = describe_state(state)
+    parts = [state.level.value.upper(), fault_text(state), reason_text(state)]
+    line_1 = "   ".join(part for part in parts if part)
     line_2 = f"frame {frame_index}   t {seconds:.2f} s   "
     if detector_frame_index == frame_index:
         line_2 += "detections from this frame"
@@ -131,21 +156,30 @@ def alarm_bar_lines(
     return line_1, line_2
 
 
+def draw_bar_text(bar: np.ndarray, text: str, x: int, y: int) -> int:
+    """Write white bar text with its bottom-left at (x, y); return the x just after it."""
+    cv2.putText(
+        bar, text, (x, y), FONT, BAR_FONT_SCALE, BAR_TEXT_COLOUR, FONT_THICKNESS, cv2.LINE_AA
+    )
+    (width, _), _ = cv2.getTextSize(text, FONT, BAR_FONT_SCALE, FONT_THICKNESS)
+    return x + width
+
+
 def draw_alarm_bar(
     width_px: int, state: AlarmState, frame_index: int, seconds: float, detector_frame_index: int
 ) -> np.ndarray:
     """Return the alarm bar image (BAR_HEIGHT_PX x width_px): coloured level block, then text.
 
-    The block colour is `level_colour(state.level)`. Text that is too long is cut by the image
-    edge (the full text is in describe_state, printed by the script).
+    The block colour is `level_colour(state.level)`. A system fault comes first on line 1, in
+    white on a red box, so it is never cut off. The reason follows; if it is too long it is
+    cut by the image edge (the full text is in describe_state, printed by the script).
     """
     bar = np.full((BAR_HEIGHT_PX, width_px, 3), BAR_BACKGROUND, dtype=np.uint8)
     block_right = min(LEVEL_BLOCK_WIDTH_PX, width_px) - 1
     cv2.rectangle(bar, (0, 0), (block_right, BAR_HEIGHT_PX - 1), level_colour(state.level), -1)
-    word = state.level.value.upper()
     cv2.putText(
         bar,
-        word,
+        state.level.value.upper(),
         (TEXT_MARGIN_PX, LINE_1_Y_PX + 8),
         FONT,
         LEVEL_FONT_SCALE,
@@ -153,21 +187,17 @@ def draw_alarm_bar(
         LEVEL_FONT_THICKNESS,
         cv2.LINE_AA,
     )
-    line_1, line_2 = alarm_bar_lines(state, frame_index, seconds, detector_frame_index)
-    # The level word is already in the block, so line 1 starts after it.
-    line_1 = line_1[len(word) :].strip() or "nothing near"
-    text_x = LEVEL_BLOCK_WIDTH_PX + TEXT_MARGIN_PX
-    for text, y in ((line_1, LINE_1_Y_PX), (line_2, LINE_2_Y_PX)):
-        cv2.putText(
-            bar,
-            text,
-            (text_x, y),
-            FONT,
-            BAR_FONT_SCALE,
-            BAR_TEXT_COLOUR,
-            FONT_THICKNESS,
-            cv2.LINE_AA,
-        )
+    x = LEVEL_BLOCK_WIDTH_PX + TEXT_MARGIN_PX
+    fault = fault_text(state)
+    if fault:
+        (width, _), _ = cv2.getTextSize(fault, FONT, BAR_FONT_SCALE, FONT_THICKNESS)
+        top_left = (x - FAULT_BOX_PAD_PX, 0)
+        bottom_right = (x + width + FAULT_BOX_PAD_PX, LINE_1_Y_PX + FAULT_BOX_PAD_PX)
+        cv2.rectangle(bar, top_left, bottom_right, FAULT_BOX_COLOUR, -1)
+        x = draw_bar_text(bar, fault, x, LINE_1_Y_PX) + 2 * TEXT_MARGIN_PX
+    draw_bar_text(bar, reason_text(state) or ("" if fault else "nothing near"), x, LINE_1_Y_PX)
+    _, line_2 = alarm_bar_lines(state, frame_index, seconds, detector_frame_index)
+    draw_bar_text(bar, line_2, LEVEL_BLOCK_WIDTH_PX + TEXT_MARGIN_PX, LINE_2_Y_PX)
     return bar
 
 
