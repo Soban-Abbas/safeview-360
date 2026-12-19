@@ -30,6 +30,7 @@ PROFILE = VehicleProfile(
     rear_overhang_m=0.8,
 )
 HELPER_SCRIPTS = (
+    "demo_window",
     "show_alarm_timeline",
     "show_ground_points",
     "show_birdseye_warp",

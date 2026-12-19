@@ -21,7 +21,7 @@ import statistics
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import cv2
 
@@ -29,6 +29,7 @@ import cv2
 from show_alarm_timeline import DEFAULT_ALARM_CONFIG
 from show_birdseye_car import DEFAULT_VEHICLE
 from show_birdseye_stitch import DEFAULT_CANVAS, DEFAULT_SEAMS
+from demo_window import WINDOW_FLAGS, WINDOW_NAME, handle_keys
 from show_detections import DEFAULT_DETECTION_CONFIG
 from show_ground_points import is_inside_repo, load_calibration
 
@@ -60,23 +61,15 @@ from safeview360.ui.demo_layout import (
 )
 from safeview360.vehicle.profile import VehicleProfile
 
-WINDOW_NAME = "SafeView-360 demo"
 NS_PER_S = 1e9  # nanoseconds in one second
 # Bird's-eye height. With the bar the picture is 676 px high for data1: a 1366 x 768 Windows
 # laptop has only about 700 px between the title bar and the taskbar.
 DEFAULT_VIEW_HEIGHT_PX = 620
-WINDOW_FLAGS = cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO  # the user can shrink the window
 TILE_ORDER = (CameraId.FRONT, CameraId.BACK, CameraId.LEFT, CameraId.RIGHT)  # top to bottom
 # Errors of a wrong path, file or setting during setup: shown as one short line, not a traceback.
 # ImportError = the [detection] extra (Ultralytics) is not installed.
 SETUP_ERRORS = (OSError, ValueError, KeyError, IndexError, ImportError)
 VIDEO_CODEC = "mp4v"  # FourCC that OpenCV can write without extra libraries
-
-# Key codes from cv2.waitKeyEx. Arrow keys differ between Windows and Linux.
-KEYS_QUIT = {ord("q"), 27}  # 27 = Esc
-KEY_PAUSE = ord(" ")
-KEYS_NEXT = {ord("d"), 2555904, 65363}  # d, right arrow (Windows), right arrow (Linux)
-PLAY_WAIT_MS = 1  # while playing: only check the keys, do not slow down
 
 
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
@@ -146,18 +139,6 @@ def make_detector(args: argparse.Namespace) -> Detector:
     return YoloDetector(config)
 
 
-def window_closed() -> bool:
-    """True if the demo window was closed with its X button (or does not exist).
-
-    Why: without a window, waitKeyEx(0) returns -1 at once, so a paused demo whose window was
-    closed would loop forever at 100% CPU. Closing the window therefore quits the demo.
-    """
-    try:
-        return cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1
-    except cv2.error:  # some OpenCV builds raise instead of returning -1
-        return True
-
-
 def check_frame_range(args: argparse.Namespace, frame_count: int) -> None:
     """Raise ValueError if --end is past the last frame of the data.
 
@@ -168,37 +149,6 @@ def check_frame_range(args: argparse.Namespace, frame_count: int) -> None:
         raise ValueError(
             f"--end must be at most {frame_count - 1} (the data has {frame_count} frames)"
         )
-
-
-def wait_for_key(paused: bool) -> str:
-    """Read the keyboard: "quit", "pause", "next" or "" (nothing). Blocks while paused."""
-    while True:
-        key = cv2.waitKeyEx(0 if paused else PLAY_WAIT_MS)
-        if key in KEYS_QUIT or window_closed():
-            return "quit"
-        if key == KEY_PAUSE:
-            return "pause"
-        if key in KEYS_NEXT:
-            return "next"
-        if not paused:
-            return ""
-
-
-def handle_keys(paused: bool) -> Tuple[bool, bool]:
-    """Handle the keys after a frame is shown; return (quit, paused).
-
-    Returns only when the demo may go on to the next frame (or quit), so a paused frame is
-    never processed twice (the alarm refuses a repeated frame time).
-    """
-    while True:
-        action = wait_for_key(paused)
-        if action == "quit":
-            return True, paused
-        if action == "pause":
-            paused = not paused
-            if paused:
-                continue  # stay on this frame until the next key
-        return False, paused  # playing, "next", or unpaused
 
 
 def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) -> int:
