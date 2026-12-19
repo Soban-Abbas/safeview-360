@@ -103,13 +103,31 @@ def test_video_inside_repo_is_refused(script):
 def test_paused_frame_waits_for_a_key(script, monkeypatch):
     """Space pauses (the same frame stays), then d goes on, still paused."""
     keys = iter([ord(" "), ord("d")])
+    monkeypatch.setattr(script.cv2, "getWindowProperty", lambda name, prop: 1.0)
     monkeypatch.setattr(script.cv2, "waitKeyEx", lambda delay: next(keys))
     assert script.handle_keys(False) == (False, True)
 
 
 def test_quit_keys(script, monkeypatch):
+    monkeypatch.setattr(script.cv2, "getWindowProperty", lambda name, prop: 1.0)
     monkeypatch.setattr(script.cv2, "waitKeyEx", lambda delay: 27)
     assert script.handle_keys(False) == (True, False)
+
+
+def test_closed_window_quits_while_paused(script, monkeypatch):
+    """Window closed with X while paused: waitKeyEx gives -1 at once; the demo must quit."""
+    calls = []
+
+    def no_key(delay):
+        calls.append(delay)
+        if len(calls) > 3:
+            raise AssertionError("spinning: the closed window was not noticed")
+        return -1
+
+    monkeypatch.setattr(script.cv2, "waitKeyEx", no_key)
+    monkeypatch.setattr(script.cv2, "getWindowProperty", lambda name, prop: 0.0)
+    assert script.handle_keys(True) == (True, True)
+    assert calls == [0]
 
 
 def test_run_writes_every_frame_and_detects_every_nth(script, tmp_path, capsys):
