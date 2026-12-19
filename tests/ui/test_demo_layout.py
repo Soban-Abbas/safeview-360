@@ -45,13 +45,18 @@ STATES = {
 }
 
 
+# Free space on a 1366 x 768 Windows laptop: about 30 px title bar and 40 px taskbar.
+FREE_SCREEN_PX = (1366, 768 - 30 - 40)
+
+
 def test_layout_fits_a_laptop_screen_with_the_real_sizes():
-    """data1 sizes: canvas 700 x 850, camera 1280 x 960, view 680 px high."""
-    layout = demo_layout((700, 850), (1280, 960), 680)
-    assert layout.birdseye_size == (560, 680)
-    assert layout.tile_size == (227, 170)
-    assert layout.frame_size == (787, BAR_HEIGHT_PX + 680)
-    assert layout.frame_size[1] <= 768 and layout.frame_size[0] <= 1366
+    """data1 sizes: canvas 700 x 850, camera 1280 x 960, view 620 px high (the demo default)."""
+    layout = demo_layout((700, 850), (1280, 960), 620)
+    assert layout.birdseye_size == (511, 620)
+    assert layout.tile_size == (207, 155)
+    assert layout.frame_size == (718, BAR_HEIGHT_PX + 620)
+    assert layout.frame_size[0] <= FREE_SCREEN_PX[0]
+    assert layout.frame_size[1] <= FREE_SCREEN_PX[1]
 
 
 def test_layout_refuses_a_tiny_height():
