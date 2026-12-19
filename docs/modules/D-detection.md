@@ -12,7 +12,7 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
 - Distance to the car = distance from the object to the car rectangle (not to the car centre).
 - Zones: green (far), yellow (near), red (very near). Red only inside a small distance, set in the vehicle profile.
 - Blind spot = a ground region next to the car that no camera sees well (from calibration coverage); alarm if an object is in it.
-- Alarm: sound on the laptop; debounce so one noisy frame does not trigger it; clear when the object leaves.
+- Alarm: debounce so one noisy frame does not trigger it; clear when the object leaves (D4). The sound on the laptop is played by the UI (E2).
 
 ## Tasks
 | ID | Task | Done when | Status |
@@ -20,7 +20,7 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
 | D1 | `Detector` wrapper around YOLOv8 (model name in config, weights downloaded at run time, never committed), batch of 4 frames, `Detection` dataclass | Test with a fake detector; script runs on one dataset frame | DONE |
 | D2 | Box to ground meters using `GroundProjector`; distance to the car rectangle | Unit tests with a fake calibration and known points | DONE |
 | D3 | Zones: classify distance into GREEN/YELLOW/RED/BLIND using profile settings; draw helper for the bird's-eye view | Tests for every boundary | DONE |
-| D4 | Alarm logic (state machine, debounce, hold time) and sound playback behind a small interface (so tests use a fake) | State machine tests | TODO |
+| D4 | Alarm logic (state machine, debounce, hold time); sound moved to E2 | State machine tests | DONE |
 | D5 | Blind-spot region from calibration coverage | Test with a synthetic calibration | TODO |
 | D6 | Evaluation script: alarm accuracy (correct, missed, false), alarm delay, fps, distance error against Blender ground truth | Table for the report | TODO |
 | D7 | (Only if needed) fine-tune on our own images; document the data and results | Measured improvement | TODO |
@@ -149,6 +149,61 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   it is near (for example its bottom-centre in the outer corner of a fisheye image but the box
   not reaching the image bottom).
 
+## Alarm (D4)
+- Code: `detection/alarm.py` (`AlarmLevel`, `AlarmState`, `AlarmStateMachine`, `all_zone_results`,
+  `most_dangerous`), `detection/alarm_track.py` (`LevelTrack`: debounce and hold of one level),
+  settings in `detection/alarm_config.py` with `configs/alarm.json`.
+- Input per frame: all D3 `ZoneResult`s of the frame and the `FrameSet.timestamp_ns` (frame time,
+  never the computer clock). The time must go up (a repeated or backwards time is a ValueError).
+  Feed ONLY frames where the detector ran: an empty list means "the detector ran and saw
+  nothing", so it breaks a confirmation row. Frames skipped by "every Nth frame" are not fed.
+  Output: an `AlarmState`: `level` (OFF, WARNING, ALARM; `alarm_on` = ALARM), `reason` (the
+  detection behind the level: camera, class, zone, distance), `reason_timestamp_ns`, `holding`,
+  `hold_restarted_by`, `faults` and `fault_cameras`. No sound and no UI here (E2 uses the state).
+- Settings (`configs/alarm.json`, every key required, unknown keys refused, times finite and > 0):
+  `confirm_frames` 2, `hold_s` 1.0, `max_gap_s` 1.0, `yellow_warning` true.
+- Levels: ALARM = RED or BLIND, WARNING = YELLOW (if `yellow_warning`), OFF otherwise; the worst
+  level wins. Each level has its own track with the same settings. A RED/BLIND frame also counts
+  for the WARNING row, so an object moving closer (YELLOW, then RED) shows WARNING after 2 frames
+  and ALARM one frame later, instead of starting from zero.
+- Debounce: a level turns on after `confirm_frames` detector frames IN A ROW that show it. With
+  the detector on every Nth frame the delay is N x confirm frames (data1, step 3: about 0.3 s).
+- Hold: the level stays on while (frame time - last time seen) < `hold_s`; it turns off at the
+  first frame where that is >= `hold_s` (last RED at 3.90 s, hold 1.0 s: still on at 4.80 s,
+  off at 5.10 s). Measured in time, so irregular steps are fine.
+- Long gap (data1: 1.834 s between frames 550 and 551): a gap of MORE than `max_gap_s` restarts
+  an unfinished confirmation (frames before it are too old). An alarm that is on is not turned off
+  by the gap itself: if the next frame sees RED it stays on, otherwise the hold has run out in
+  frame time and it turns off at that frame.
+- The same is true without a long gap: the hold is only checked at the frames that are fed. If
+  one step is at least `hold_s` long and the frame after it sees RED again, the alarm simply
+  stays on, without a new 2-frame confirmation (RED at 0 and 100 ms, nothing at 700 ms, RED at
+  1300 ms: still on). This is the safe side and is kept on purpose.
+- UNKNOWN rule (per camera, no tracking): UNKNOWN never turns a level on. While the ALARM is on,
+  an UNKNOWN "no ground hit" on a camera that gave RED/BLIND since the confirming row started
+  (the confirming frames count) restarts the hold. Only if the hold has not run out at that frame:
+  after a long gap an UNKNOWN cannot bring back an alarm that already ended. "Too far" never.
+- FAULT: in `faults` for exactly the frames where it happens (no debounce, no hold); it never
+  starts, keeps or clears a level. Shown as "system fault: check the calibration".
+- Reason: the most dangerous detection of the frame (`ZONE_RANK`, then the shortest distance; a
+  RED without a distance counts as 0 m); while only the hold keeps the level on, the last one seen.
+  A WARNING reason can be RED: the first RED frame after a YELLOW gives WARNING (the ALARM row
+  is at 1), and its worst detection is that RED (data1 frame 755 with the test zones).
+  `AlarmState` refuses contradictions (OFF with a reason, ALARM without one or with a YELLOW
+  reason, a hold restart without ALARM, a non-FAULT in `faults`).
+
+### Limits of the alarm (say these in the report)
+- No tracking: the reason is "the worst detection", not "the same object"; a different object on
+  the same camera can keep the alarm on through the UNKNOWN rule (the safe side).
+- No upper limit on the UNKNOWN restart: as long as the camera that gave RED keeps giving an
+  UNKNOWN "no ground hit" detection, the hold restarts every frame, so the alarm can stay on
+  without end (checked: a keeper every 100 ms keeps it on for 60 s and more). A static false
+  detection whose ray misses the ground can therefore keep the alarm on until it goes away, even
+  if the real object left long ago. A cap (for example a longest time without a real RED/BLIND)
+  would be a new decision and a new setting in `configs/alarm.json`; not added in D4.
+- `confirm_frames` and `hold_s` are agreed values, not tuned; the alarm delay is measured in D6.
+- WARNING shares the settings of ALARM; it cannot have its own numbers yet.
+
 ## Notes
 - Detection output is an aid, not a guarantee. Report errors honestly.
 - `data1` has no people. Test people and vehicles with Blender scenes (module G).
@@ -196,7 +251,22 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   past yellow 1.5 m); none cut, none UNKNOWN. With a test profile (red 2.0, yellow 3.0 m, not
   committed) the same frame 790 gives RED (1.70 m), YELLOW (2.58 m) and GREEN dots in the right
   colours. data1 has no people, so near people are checked with Blender scenes (module G).
-- Next task: D4 (alarm state machine; RED and BLIND alarm; the per-camera UNKNOWN rule above)
+- D4 DONE (2026-12-18): `detection/alarm.py`, `detection/alarm_track.py`,
+  `detection/alarm_config.py`, `configs/alarm.json`. See "Alarm (D4)" above. Tests with
+  hand-worked times: one RED frame (flicker), confirmation, hold, same-camera UNKNOWN restart,
+  "too far" and other-camera UNKNOWN (no restart), UNKNOWN alone, FAULT, BLIND = RED, YELLOW
+  warning, irregular steps, a 1.834 s gap, bad times and settings. The sound moved to E2.
+  Check: `scripts/show_alarm_timeline.py` (D1 + D2 + D3 + D4 on data1, one line per frame,
+  bird's-eye image at each level change, outside the repo). Frames 650 to 800, every 3rd frame,
+  640 px, Soban's laptop: default zones: 51 frames all OFF (one single YELLOW frame at 758 did not
+  give a warning: debounce), 71 s (1.3 s per frame of 4 cameras). With a test profile (red 2.0,
+  yellow 3.0 m, not committed): WARNING at 674, ALARM at 683 (left car 1.71 m), held to 698,
+  WARNING at 701, OFF at 740, WARNING at 755, ALARM 758 to 800; 63 s. Frames 545 to 556 (the
+  1.834 s gap): no error, all OFF (nothing near), so the gap rules are checked by the unit tests.
+- PR #23 review fixes: the endless-hold limit and the "hold only checked at fed frames" note
+  above, "feed only detector frames", inputs checked before the frame time is saved,
+  `AlarmState` self-check, `hold_s` / `max_gap_s` at most 3600 s.
+- Next task: D5 (blind-spot region from calibration coverage, with the lens-circle mask)
 - Notes / blockers: none. Left for later (PR #21 review): a visible-area (lens circle) mask per
   camera to also refuse the thin dark fisheye ring, in D5, which needs that mask anyway; move
   `CUT_AT_BOTTOM_TOLERANCE_PX` (1 pixel) to `configs/detection.json` only if D6 shows it matters.

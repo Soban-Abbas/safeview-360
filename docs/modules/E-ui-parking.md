@@ -14,7 +14,7 @@
 | ID | Task | Done when | Status |
 |---|---|---|---|
 | E1 | PyQt6 app shell: main window, a worker thread that reads frames so the window never freezes, start/stop | Window shows the 4 camera feeds from a `FrameSource` | TODO |
-| E2 | Driver view: bird's-eye image, boxes and zones drawn on it, alarm indicator | Runs on `data1` with detection | TODO |
+| E2 | Driver view: bird's-eye image, boxes and zones drawn on it, alarm indicator (level, reason, system fault) from the D4 `AlarmState`, and the alarm sound behind a small interface (so tests use a fake) | Runs on `data1` with detection; sound test with a fake | TODO |
 | E3 | Click a camera to show it full screen; back button | Works | TODO |
 | E4 | F5 Auto switch: REVERSE button or key shows the enlarged back camera, FORWARD returns to the normal view (no real gear signal) | Works; test of the state logic | TODO |
 | E5 | Installer wizard (car preset or custom, calibration steps, report) using the library API from B8 | Full flow on Blender data | TODO |
