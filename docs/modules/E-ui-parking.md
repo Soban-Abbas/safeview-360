@@ -42,8 +42,9 @@
   input size, default from `configs/detection.json`), `--vehicle PATH` (another profile, for
   example a test profile with bigger zones so the alarm is seen on data1; never committed),
   `--video PATH.mp4` (every shown frame, speed from the data: about 10 fps on data1; refused
-  inside the repo), `--no-window` (video only), `--fps`, `--view-height` (default 680 px:
-  the picture is 787 x 736 px for data1, fits a 1366 x 768 screen).
+  inside the repo), `--no-window` (video only), `--fps`, `--view-height` (default 620 px:
+  the picture is 718 x 676 px for data1, so it fits the about 700 px free between the title
+  bar and the taskbar of a 1366 x 768 Windows laptop; the window can also be shrunk by hand).
 - Speed: all bird's-eye tables and stitch weights are built once at the start. On Soban's
   laptop the detector takes about 1.3 to 1.4 s per frame of 4 cameras (640 px), so the window
   plays much slower than real time; the saved video plays at the real speed.
