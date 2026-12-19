@@ -67,6 +67,9 @@ NS_PER_S = 1e9  # nanoseconds in one second
 DEFAULT_VIEW_HEIGHT_PX = 620
 WINDOW_FLAGS = cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO  # the user can shrink the window
 TILE_ORDER = (CameraId.FRONT, CameraId.BACK, CameraId.LEFT, CameraId.RIGHT)  # top to bottom
+# Errors of a wrong path, file or setting during setup: shown as one short line, not a traceback.
+# ImportError = the [detection] extra (Ultralytics) is not installed.
+SETUP_ERRORS = (OSError, ValueError, KeyError, IndexError, ImportError)
 VIDEO_CODEC = "mp4v"  # FourCC that OpenCV can write without extra libraries
 
 # Key codes from cv2.waitKeyEx. Arrow keys differ between Windows and Linux.
@@ -155,6 +158,18 @@ def window_closed() -> bool:
         return True
 
 
+def check_frame_range(args: argparse.Namespace, frame_count: int) -> None:
+    """Raise ValueError if --end is past the last frame of the data.
+
+    Why: otherwise the video speed calculation, or the last frame, fails with an IndexError
+    traceback (for example --end 999999 on data1, which has 1426 frames).
+    """
+    if args.end >= frame_count:
+        raise ValueError(
+            f"--end must be at most {frame_count - 1} (the data has {frame_count} frames)"
+        )
+
+
 def wait_for_key(paused: bool) -> str:
     """Read the keyboard: "quit", "pause", "next" or "" (nothing). Blocks while paused."""
     while True:
@@ -193,28 +208,37 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
     if error:
         print(error, file=sys.stderr)
         return 1
-    if detector is None:
-        detector = make_detector(args)
-
-    # Everything that does not change per frame is built once here.
-    calibration = load_calibration(args)
-    profile = VehicleProfile.load(args.vehicle)
-    limits = profile.zone_distances()
-    positioner = GroundPositioner(
-        calibration, profile, load_max_ground_distance_m(args.detection_config)
-    )
-    alarm = AlarmStateMachine(load_alarm_config(args.alarm_config))
-    canvas = load_canvas(args.canvas)
-    maps = build_ground_warp_maps(calibration, canvas)
-    valid = {camera_id: camera_maps.valid for camera_id, camera_maps in maps.items()}
-    seams = load_seam_config(args.seams)
-    weights = build_stitch_weights(
-        camera_regions(seams, canvas), valid, seams.blend_width_m, canvas.pixels_per_meter
-    )
-    icon = build_car_icon(profile, canvas)
-    rings = build_zone_rings(canvas, profile)
-    source = ImageSequenceSource.from_config_file(args.root, args.config)
-    layout = demo_layout(canvas.size, source.frame_size, args.view_height)
+    # Everything that does not change per frame is built once here. Files and settings are
+    # checked first and the slow model load comes last, so a wrong path fails at once with a
+    # short message instead of a traceback after the model load.
+    source = None
+    try:
+        calibration = load_calibration(args)
+        profile = VehicleProfile.load(args.vehicle)
+        limits = profile.zone_distances()
+        source = ImageSequenceSource.from_config_file(args.root, args.config)
+        check_frame_range(args, len(source))
+        canvas = load_canvas(args.canvas)
+        layout = demo_layout(canvas.size, source.frame_size, args.view_height)
+        positioner = GroundPositioner(
+            calibration, profile, load_max_ground_distance_m(args.detection_config)
+        )
+        alarm = AlarmStateMachine(load_alarm_config(args.alarm_config))
+        maps = build_ground_warp_maps(calibration, canvas)
+        valid = {camera_id: camera_maps.valid for camera_id, camera_maps in maps.items()}
+        seams = load_seam_config(args.seams)
+        weights = build_stitch_weights(
+            camera_regions(seams, canvas), valid, seams.blend_width_m, canvas.pixels_per_meter
+        )
+        icon = build_car_icon(profile, canvas)
+        rings = build_zone_rings(canvas, profile)
+        if detector is None:
+            detector = make_detector(args)
+    except SETUP_ERRORS as error:
+        if source is not None:
+            source.close()
+        print(f"Cannot start the demo: {error}", file=sys.stderr)
+        return 1
     print(f"zones: red <= {limits.red_m} m, yellow <= {limits.yellow_m} m (from the car rectangle)")
 
     writer = None
