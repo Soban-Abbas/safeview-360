@@ -62,7 +62,10 @@ from safeview360.vehicle.profile import VehicleProfile
 
 WINDOW_NAME = "SafeView-360 demo"
 NS_PER_S = 1e9  # nanoseconds in one second
-DEFAULT_VIEW_HEIGHT_PX = 680  # bird's-eye height; with the bar it fits a 768 px high screen
+# Bird's-eye height. With the bar the picture is 676 px high for data1: a 1366 x 768 Windows
+# laptop has only about 700 px between the title bar and the taskbar.
+DEFAULT_VIEW_HEIGHT_PX = 620
+WINDOW_FLAGS = cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO  # the user can shrink the window
 TILE_ORDER = (CameraId.FRONT, CameraId.BACK, CameraId.LEFT, CameraId.RIGHT)  # top to bottom
 VIDEO_CODEC = "mp4v"  # FourCC that OpenCV can write without extra libraries
 
@@ -225,6 +228,10 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
             print(f"Could not open the video file: {args.video}", file=sys.stderr)
             return 1
         print(f"video: {fps:.1f} fps, {layout.frame_size[0]} x {layout.frame_size[1]} px")
+
+    if not args.no_window:
+        cv2.namedWindow(WINDOW_NAME, WINDOW_FLAGS)
+        cv2.resizeWindow(WINDOW_NAME, *layout.frame_size)
 
     zones: Dict[CameraId, List[ZoneResult]] = {}
     state = None
