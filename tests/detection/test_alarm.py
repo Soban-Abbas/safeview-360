@@ -12,6 +12,7 @@ import pytest
 from safeview360.core.types import CameraId
 from safeview360.detection.alarm import (
     AlarmLevel,
+    AlarmState,
     AlarmStateMachine,
     all_zone_results,
     most_dangerous,
@@ -296,3 +297,26 @@ def test_a_refused_frame_can_be_retried_with_the_same_time():
     with pytest.raises(TypeError):
         alarm.update(["not a zone result"], 100 * MS)
     assert alarm.update([], 100 * MS).level is OFF
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: AlarmState(5, OFF, red(), 5),  # OFF with a reason
+        lambda: AlarmState(5, ALARM),  # ALARM without a reason
+        lambda: AlarmState(5, ALARM, red(), 6),  # reason seen after the frame
+        lambda: AlarmState(5, ALARM, yellow(), 5),  # ALARM because of a YELLOW
+        lambda: AlarmState(5, WARNING, green(), 5),  # WARNING because of a GREEN
+        lambda: AlarmState(5, WARNING, yellow(), 5, no_hit()),  # restart without ALARM
+        lambda: AlarmState(5, OFF, faults=(red(),)),  # a RED in the faults
+    ],
+)
+def test_contradicting_states_are_refused(make):
+    """A state that contradicts itself is a ValueError."""
+    with pytest.raises(ValueError):
+        make()
+
+
+def test_warning_with_a_red_reason_is_allowed():
+    """The first RED frame after a YELLOW: WARNING whose reason is RED (by design)."""
+    assert AlarmState(5, WARNING, red(), 5).reason.zone is Zone.RED

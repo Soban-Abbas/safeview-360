@@ -65,6 +65,32 @@ class AlarmState:
     hold_restarted_by: Optional[ZoneResult] = None
     faults: Tuple[ZoneResult, ...] = ()
 
+    def __post_init__(self) -> None:
+        """Raise ValueError for a state that contradicts itself.
+
+        Checks: OFF has no reason and no hold restart; WARNING and ALARM have a reason, seen no
+        later than this frame; an ALARM reason is RED or BLIND, a WARNING reason YELLOW or worse
+        (a WARNING reason may be RED: the first RED frame, before the ALARM is confirmed); a hold
+        restart only with ALARM; every fault is a FAULT zone.
+        Why: E2 shows the level and the reason; a state like "OFF because of a RED car" would
+        make the screen and the sound disagree.
+        """
+        if self.level is AlarmLevel.OFF:
+            if self.reason is not None or self.reason_timestamp_ns is not None:
+                raise ValueError("An OFF state has no reason")
+        else:
+            if self.reason is None or self.reason_timestamp_ns is None:
+                raise ValueError(f"A {self.level.name} state needs a reason and its time")
+            if self.reason_timestamp_ns > self.timestamp_ns:
+                raise ValueError("The reason cannot be seen after the state's frame")
+            allowed = ALARM_ZONES if self.level is AlarmLevel.ALARM else WARNING_ZONES
+            if self.reason.zone not in allowed:
+                raise ValueError(f"A {self.level.name} reason cannot be {self.reason.zone.name}")
+        if self.hold_restarted_by is not None and self.level is not AlarmLevel.ALARM:
+            raise ValueError("Only an ALARM hold can be restarted")
+        if any(item.zone is not Zone.FAULT for item in self.faults):
+            raise ValueError("faults may only hold FAULT detections")
+
     @property
     def alarm_on(self) -> bool:
         """True when the alarm (sound) should be on: level ALARM."""
