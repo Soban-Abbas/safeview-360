@@ -68,6 +68,6 @@
   `--end` past the data is refused, setup errors are one short line and the model loads last,
   default picture 718 x 676 px and a resizable window, the system fault comes first on the bar
   in a red box, window and keys moved to `scripts/demo_window.py`. Re-run after the fixes:
-  default zones 110 s all OFF, test profile 109 s with the same levels as above.
+  default zones 105 s all OFF, test profile 109 s with the same levels as above.
 - Next task: E1
 - Notes / blockers: none
