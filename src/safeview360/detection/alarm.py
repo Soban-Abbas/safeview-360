@@ -132,11 +132,13 @@ class AlarmStateMachine:
         Raises ValueError if the time does not go up (repeated or backwards frame time: a
         broken source must not silently confuse the hold time) and TypeError for a wrong input.
         """
-        self._check_time(timestamp_ns)
+        # Results are checked BEFORE the time is saved, so a call that fails here can be
+        # retried with the same frame time.
         frame = list(results)
         for item in frame:
             if not isinstance(item, ZoneResult):
                 raise TypeError(f"update needs ZoneResult items, got {item!r}")
+        self._check_time(timestamp_ns)
 
         faults = tuple(item for item in frame if item.zone is Zone.FAULT)
         alarm_hits = [item for item in frame if item.zone in ALARM_ZONES]

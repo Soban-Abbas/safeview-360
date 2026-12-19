@@ -288,3 +288,11 @@ def test_all_zone_results_flattens_cameras():
     """The per-camera output of classify_all becomes one list."""
     a, b, c = red(FRONT), green(FRONT), yellow(BACK)
     assert all_zone_results({FRONT: [a, b], BACK: [c]}) == [a, b, c]
+
+
+def test_a_refused_frame_can_be_retried_with_the_same_time():
+    """A wrong input does not use up the frame time: the corrected call with it works."""
+    alarm = machine()
+    with pytest.raises(TypeError):
+        alarm.update(["not a zone result"], 100 * MS)
+    assert alarm.update([], 100 * MS).level is OFF
