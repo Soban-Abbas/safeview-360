@@ -140,11 +140,23 @@ def make_detector(args: argparse.Namespace) -> Detector:
     return YoloDetector(config)
 
 
+def window_closed() -> bool:
+    """True if the demo window was closed with its X button (or does not exist).
+
+    Why: without a window, waitKeyEx(0) returns -1 at once, so a paused demo whose window was
+    closed would loop forever at 100% CPU. Closing the window therefore quits the demo.
+    """
+    try:
+        return cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1
+    except cv2.error:  # some OpenCV builds raise instead of returning -1
+        return True
+
+
 def wait_for_key(paused: bool) -> str:
     """Read the keyboard: "quit", "pause", "next" or "" (nothing). Blocks while paused."""
     while True:
         key = cv2.waitKeyEx(0 if paused else PLAY_WAIT_MS)
-        if key in KEYS_QUIT:
+        if key in KEYS_QUIT or window_closed():
             return "quit"
         if key == KEY_PAUSE:
             return "pause"
