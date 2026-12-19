@@ -13,6 +13,7 @@
 ## Tasks
 | ID | Task | Done when | Status |
 |---|---|---|---|
+| DEMO1 | End-to-end demo script (not the real UI): one OpenCV window with the stitched bird's-eye (C2, C3), zone rings and dots (D3), the D4 alarm bar, and the 4 raw cameras with D1 boxes; plays `data1`, detector on every Nth frame, optional mp4 outside the repo | Runs on `data1` 650 to 800 with default and test zones; layout tests | IN PROGRESS |
 | E1 | PyQt6 app shell: main window, a worker thread that reads frames so the window never freezes, start/stop | Window shows the 4 camera feeds from a `FrameSource` | TODO |
 | E2 | Driver view: bird's-eye image, boxes and zones drawn on it, alarm indicator (level, reason, system fault) from the D4 `AlarmState`, and the alarm sound behind a small interface (so tests use a fake) | Runs on `data1` with detection; sound test with a fake | TODO |
 | E3 | Click a camera to show it full screen; back button | Works | TODO |
@@ -28,5 +29,6 @@
 
 ## Status and next task
 - Owner: Soban
+- DEMO1 IN PROGRESS (2026-12-19): end-to-end demo script.
 - Next task: E1
 - Notes / blockers: none
