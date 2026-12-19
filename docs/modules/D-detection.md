@@ -155,6 +155,8 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   settings in `detection/alarm_config.py` with `configs/alarm.json`.
 - Input per frame: all D3 `ZoneResult`s of the frame and the `FrameSet.timestamp_ns` (frame time,
   never the computer clock). The time must go up (a repeated or backwards time is a ValueError).
+  Feed ONLY frames where the detector ran: an empty list means "the detector ran and saw
+  nothing", so it breaks a confirmation row. Frames skipped by "every Nth frame" are not fed.
   Output: an `AlarmState`: `level` (OFF, WARNING, ALARM; `alarm_on` = ALARM), `reason` (the
   detection behind the level: camera, class, zone, distance), `reason_timestamp_ns`, `holding`,
   `hold_restarted_by`, `faults` and `fault_cameras`. No sound and no UI here (E2 uses the state).
@@ -173,6 +175,10 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   an unfinished confirmation (frames before it are too old). An alarm that is on is not turned off
   by the gap itself: if the next frame sees RED it stays on, otherwise the hold has run out in
   frame time and it turns off at that frame.
+- The same is true without a long gap: the hold is only checked at the frames that are fed. If
+  one step is at least `hold_s` long and the frame after it sees RED again, the alarm simply
+  stays on, without a new 2-frame confirmation (RED at 0 and 100 ms, nothing at 700 ms, RED at
+  1300 ms: still on). This is the safe side and is kept on purpose.
 - UNKNOWN rule (per camera, no tracking): UNKNOWN never turns a level on. While the ALARM is on,
   an UNKNOWN "no ground hit" on a camera that gave RED/BLIND since the confirming row started
   (the confirming frames count) restarts the hold. Only if the hold has not run out at that frame:
@@ -181,10 +187,20 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   starts, keeps or clears a level. Shown as "system fault: check the calibration".
 - Reason: the most dangerous detection of the frame (`ZONE_RANK`, then the shortest distance; a
   RED without a distance counts as 0 m); while only the hold keeps the level on, the last one seen.
+  A WARNING reason can be RED: the first RED frame after a YELLOW gives WARNING (the ALARM row
+  is at 1), and its worst detection is that RED (data1 frame 755 with the test zones).
+  `AlarmState` refuses contradictions (OFF with a reason, ALARM without one or with a YELLOW
+  reason, a hold restart without ALARM, a non-FAULT in `faults`).
 
 ### Limits of the alarm (say these in the report)
 - No tracking: the reason is "the worst detection", not "the same object"; a different object on
   the same camera can keep the alarm on through the UNKNOWN rule (the safe side).
+- No upper limit on the UNKNOWN restart: as long as the camera that gave RED keeps giving an
+  UNKNOWN "no ground hit" detection, the hold restarts every frame, so the alarm can stay on
+  without end (checked: a keeper every 100 ms keeps it on for 60 s and more). A static false
+  detection whose ray misses the ground can therefore keep the alarm on until it goes away, even
+  if the real object left long ago. A cap (for example a longest time without a real RED/BLIND)
+  would be a new decision and a new setting in `configs/alarm.json`; not added in D4.
 - `confirm_frames` and `hold_s` are agreed values, not tuned; the alarm delay is measured in D6.
 - WARNING shares the settings of ALARM; it cannot have its own numbers yet.
 
@@ -247,6 +263,9 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   yellow 3.0 m, not committed): WARNING at 674, ALARM at 683 (left car 1.71 m), held to 698,
   WARNING at 701, OFF at 740, WARNING at 755, ALARM 758 to 800; 63 s. Frames 545 to 556 (the
   1.834 s gap): no error, all OFF (nothing near), so the gap rules are checked by the unit tests.
+- PR #23 review fixes: the endless-hold limit and the "hold only checked at fed frames" note
+  above, "feed only detector frames", inputs checked before the frame time is saved,
+  `AlarmState` self-check, `hold_s` / `max_gap_s` at most 3600 s.
 - Next task: D5 (blind-spot region from calibration coverage, with the lens-circle mask)
 - Notes / blockers: none. Left for later (PR #21 review): a visible-area (lens circle) mask per
   camera to also refuse the thin dark fisheye ring, in D5, which needs that mask anyway; move
