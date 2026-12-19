@@ -52,7 +52,7 @@ from safeview360.detection.ground_position import GroundPositioner, load_max_gro
 from safeview360.detection.yolo_detector import YoloDetector
 from safeview360.detection.zones import ZoneResult, classify_all
 from safeview360.io.image_sequence import ImageSequenceSource
-from safeview360.ui.demo_layout import describe_result, describe_state  # noqa: F401 (shared)
+from safeview360.ui.demo_layout import describe_state
 from safeview360.vehicle.profile import VehicleProfile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
