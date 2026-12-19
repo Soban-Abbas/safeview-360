@@ -52,6 +52,7 @@ from safeview360.detection.ground_position import GroundPositioner, load_max_gro
 from safeview360.detection.yolo_detector import YoloDetector
 from safeview360.detection.zones import ZoneResult, classify_all
 from safeview360.io.image_sequence import ImageSequenceSource
+from safeview360.ui.demo_layout import describe_state
 from safeview360.vehicle.profile import VehicleProfile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -87,31 +88,6 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--out", default=str(DEFAULT_OUT_DIR), help="image folder, outside repo")
     parser.add_argument("--no-images", action="store_true", help="print the timeline only")
     return parser.parse_args(argv)
-
-
-def describe_result(item: ZoneResult) -> str:
-    """Short text for one detection: camera, class, zone and distance (or why there is none)."""
-    camera = item.detection.detection.camera
-    name = camera.value if camera is not None else "no camera"
-    text = f"{name} {item.detection.detection.label} {item.zone.value.upper()}"
-    if item.distance_m is not None:
-        return f"{text} {item.distance_m:.2f} m"
-    return f"{text} ({item.detection.no_position_reason})"
-
-
-def describe_state(state: AlarmState) -> str:
-    """Text for the level: the level, then the reason, the hold restart and any fault."""
-    text = f"{state.level.value.upper():<7}"
-    if state.reason is not None:
-        text += f" {describe_result(state.reason)}"
-        if state.holding:
-            text += " [held]"
-    if state.hold_restarted_by is not None:
-        text += f" [hold restarted by {describe_result(state.hold_restarted_by)}]"
-    if state.faults:
-        cameras = ", ".join(c.value if c else "no camera" for c in state.fault_cameras)
-        text += f" [SYSTEM FAULT: check the calibration ({cameras})]"
-    return text
 
 
 def zone_counts(results: List[ZoneResult]) -> str:

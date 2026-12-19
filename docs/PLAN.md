@@ -23,7 +23,8 @@ Priority labels follow the proposal: **SHALL** (committed), **SHOULD** (after th
 
 ## Order of work
 1. **Phase 0, foundation:** P0-1 project scaffold; P0-2 core types and config. Everyone waits for these.
-2. **Phase 1, minimum working demo:** A1, A2, A6 -> B1, B2, B4 -> C1, C2, F1a, C3 -> D1, D2, D3, D4 -> E1, E2.
+2. **Phase 1, minimum working demo:** A1, A2, A6 -> B1, B2, B4 -> C1, C2, F1a, C3 -> D1, D2, D3, D4 -> DEMO1 -> E1, E2.
+   DEMO1 = end-to-end demo script in one OpenCV window (module E spec), before the PyQt app.
    Result: live bird's-eye view from the dataset, detection with alarm, in a window.
 3. **Phase 2:** G1 to G3 (Blender scenes) -> B5 to B9 (own calibration tool, tested on virtual data) -> C4 to C6 (smart seam and comparison).
 4. **Phase 3:** F1c (car presets, custom car), E3 to E7 (UI features, guide lines, fixed-angle views), D5 to D6.
