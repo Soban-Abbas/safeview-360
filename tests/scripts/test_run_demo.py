@@ -148,3 +148,31 @@ def test_run_writes_every_frame_and_detects_every_nth(script, tmp_path, capsys):
         count += 1
     capture.release()
     assert count == 4
+
+
+def test_end_past_the_data_is_refused(script, tmp_path, capsys):
+    """4 frames (0 to 3): --end 10 gives a short message, before any frame or detector run."""
+    detector = CountingDetector()
+    video = tmp_path / "demo.mp4"
+    args = four_frame_dataset(tmp_path)
+    args += ["--start", "0", "--end", "10", "--no-window", "--video", str(video)]
+    assert script.main(args, detector) == 1
+    assert "--end must be at most 3" in capsys.readouterr().err
+    assert detector.calls == 0
+    assert not video.exists()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda args: args[: args.index("--root") + 1] + ["no_such_folder"] + args[2:],
+        lambda args: args + ["--vehicle", "no_such_car.json"],
+        lambda args: args + ["--view-height", "2"],
+    ],
+)
+def test_setup_errors_are_one_short_line(script, tmp_path, capsys, change):
+    """A wrong folder, a missing profile or a bad size: return 1 with a message, no traceback."""
+    args = change(four_frame_dataset(tmp_path))
+    args += ["--start", "0", "--end", "3", "--no-window", "--video", str(tmp_path / "d.mp4")]
+    assert script.main(args, CountingDetector()) == 1
+    assert capsys.readouterr().err.startswith("Cannot start the demo:")
