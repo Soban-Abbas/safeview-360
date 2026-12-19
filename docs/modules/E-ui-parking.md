@@ -61,8 +61,13 @@
   Check on data1 frames 650 to 800, every 3rd frame, 640 px, `--no-window --video`, Soban's
   laptop: default zones 151 frames (51 with the detector) in 110 s, all OFF; test profile (red
   2.0, yellow 3.0 m, not committed) 122 s, WARNING 674, ALARM 683, WARNING 701, OFF 740,
-  WARNING 755, ALARM 758 to 800: the same as the D4 timeline. To check by eye: the ALARM
-  reason from 758 is a "bus" box on the left camera that may be a wall or pillar (a possible D1
-  false label); a parked car at 1.9 m on the same side is RED too.
+  WARNING 755, ALARM 758 to 800: the same as the D4 timeline. Limit seen: the ALARM
+  reason from 758 is a "bus" box on the left camera that is a pillar (a D1 false label, checked
+  in the PR #24 review); a parked car at 1.9 m on the same side is RED too.
+- PR #24 review fixes: closing the window while paused quits (it used to spin at 100% CPU),
+  `--end` past the data is refused, setup errors are one short line and the model loads last,
+  default picture 718 x 676 px and a resizable window, the system fault comes first on the bar
+  in a red box, window and keys moved to `scripts/demo_window.py`. Re-run after the fixes:
+  default zones 110 s all OFF, test profile 109 s with the same levels as above.
 - Next task: E1
 - Notes / blockers: none
