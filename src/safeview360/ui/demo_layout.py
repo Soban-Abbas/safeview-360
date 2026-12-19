@@ -46,8 +46,6 @@ TILE_FONT_SCALE = 0.4
 TILE_LABEL_COLOUR = (255, 255, 255)
 TILE_LABEL_OUTLINE = (0, 0, 0)
 
-NS_PER_S = 1e9  # nanoseconds in one second
-
 
 @dataclass(frozen=True)
 class DemoLayout:
