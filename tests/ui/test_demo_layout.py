@@ -10,10 +10,17 @@ from safeview360.birdseye.zone_overlay import ZONE_COLOURS
 from safeview360.core.types import CameraId
 from safeview360.detection.alarm import AlarmLevel, AlarmState
 from safeview360.detection.detector import Detection
-from safeview360.detection.ground_position import REASON_NO_CAMERA, GroundDetection
+from safeview360.detection.ground_position import (
+    REASON_NO_CAMERA,
+    REASON_NO_GROUND_HIT,
+    GroundDetection,
+)
 from safeview360.detection.zones import Zone, ZoneResult
 from safeview360.ui.demo_layout import (
     BAR_HEIGHT_PX,
+    FAULT_BOX_COLOUR,
+    LEVEL_BLOCK_WIDTH_PX,
+    TEXT_MARGIN_PX,
     LEVEL_COLOURS,
     alarm_bar_lines,
     camera_tile,
@@ -145,3 +152,30 @@ def test_compose_refuses_wrong_tiles():
         compose_demo_frame(layout, bar, birdseye, [])
     with pytest.raises(ValueError):
         compose_demo_frame(layout, bar, birdseye, [np.zeros((1, 1, 3), np.uint8)] * 4)
+
+
+def long_state_with_fault() -> AlarmState:
+    """ALARM held, hold restarted by an UNKNOWN, plus a FAULT: the longest line 1 there is."""
+    detection = Detection("person", 0.9, BOX, CameraId.RIGHT)
+    unknown = ZoneResult(
+        Zone.UNKNOWN, None, GroundDetection(detection, None, False, REASON_NO_GROUND_HIT)
+    )
+    red = zone_result(Zone.RED, 1.72)
+    return AlarmState(5, AlarmLevel.ALARM, red, 3, unknown, (fault_result(),))
+
+
+def test_fault_comes_before_a_long_reason():
+    """The fault is first on line 1, so cutting a long line never hides it."""
+    line_1, _ = alarm_bar_lines(long_state_with_fault(), 700, 5.0, 700)
+    assert line_1.startswith("ALARM   SYSTEM FAULT: check the calibration (no camera)")
+    assert line_1.index("SYSTEM FAULT") < line_1.index("front car RED 1.72 m [held]")
+    assert "[hold restarted by right person UNKNOWN" in line_1
+
+
+def test_fault_is_drawn_in_a_red_box_right_after_the_level_block():
+    """Bar of the demo width (718 px): the red fault box starts just after the level block."""
+    bar = draw_alarm_bar(718, long_state_with_fault(), 700, 5.0, 700)
+    box_x = LEVEL_BLOCK_WIDTH_PX + TEXT_MARGIN_PX - 2  # inside the box padding, left of the text
+    assert tuple(int(v) for v in bar[2, box_x]) == FAULT_BOX_COLOUR
+    no_fault = draw_alarm_bar(718, STATES[AlarmLevel.ALARM], 700, 5.0, 700)
+    assert tuple(int(v) for v in no_fault[2, box_x]) != FAULT_BOX_COLOUR
