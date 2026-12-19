@@ -9,10 +9,12 @@ and the 4 raw camera images, small, in one column on the right.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Optional, Sequence, Tuple
 
 import cv2
+import numpy as np
 
+from safeview360.birdseye.zone_overlay import ZONE_COLOURS
 from safeview360.detection.alarm import AlarmLevel, AlarmState
 from safeview360.detection.zones import ZoneResult
 
@@ -111,3 +113,125 @@ def describe_state(state: AlarmState) -> str:
 def level_colour(level: AlarmLevel) -> Tuple[int, int, int]:
     """Colour (B, G, R) of an alarm level: OFF green, WARNING yellow, ALARM red."""
     return LEVEL_COLOURS[level]
+
+
+def alarm_bar_lines(
+    state: AlarmState, frame_index: int, seconds: float, detector_frame_index: int
+) -> Tuple[str, str]:
+    """The two text lines of the alarm bar.
+
+    Line 1: the D4 state (level, reason, hold, system fault). Line 2: frame number, time since
+    the first frame (from the frame timestamps) and which frame the detections come from.
+    Why: between detector frames the last detections are reused; the viewer must see that.
+    """
+    line_1 = describe_state(state)
+    line_2 = f"frame {frame_index}   t {seconds:.2f} s   "
+    if detector_frame_index == frame_index:
+        line_2 += "detections from this frame"
+    else:
+        line_2 += f"detections from frame {detector_frame_index}"
+    return line_1, line_2
+
+
+def draw_alarm_bar(
+    width_px: int, state: AlarmState, frame_index: int, seconds: float, detector_frame_index: int
+) -> np.ndarray:
+    """Return the alarm bar image (BAR_HEIGHT_PX x width_px): coloured level block, then text.
+
+    The block colour is `level_colour(state.level)`. Text that is too long is cut by the image
+    edge (the full text is in describe_state, printed by the script).
+    """
+    bar = np.full((BAR_HEIGHT_PX, width_px, 3), BAR_BACKGROUND, dtype=np.uint8)
+    block_right = min(LEVEL_BLOCK_WIDTH_PX, width_px) - 1
+    cv2.rectangle(bar, (0, 0), (block_right, BAR_HEIGHT_PX - 1), level_colour(state.level), -1)
+    word = state.level.value.upper()
+    cv2.putText(
+        bar,
+        word,
+        (TEXT_MARGIN_PX, LINE_1_Y_PX + 8),
+        FONT,
+        LEVEL_FONT_SCALE,
+        LEVEL_TEXT_COLOUR,
+        LEVEL_FONT_THICKNESS,
+        cv2.LINE_AA,
+    )
+    line_1, line_2 = alarm_bar_lines(state, frame_index, seconds, detector_frame_index)
+    # The level word is already in the block, so line 1 starts after it.
+    line_1 = line_1[len(word) :].strip() or "nothing near"
+    text_x = LEVEL_BLOCK_WIDTH_PX + TEXT_MARGIN_PX
+    for text, y in ((line_1, LINE_1_Y_PX), (line_2, LINE_2_Y_PX)):
+        cv2.putText(
+            bar,
+            text,
+            (text_x, y),
+            FONT,
+            BAR_FONT_SCALE,
+            BAR_TEXT_COLOUR,
+            FONT_THICKNESS,
+            cv2.LINE_AA,
+        )
+    return bar
+
+
+def draw_tile_text(image: np.ndarray, text: str, x: int, y: int) -> None:
+    """Small white text with a black outline at (x, y) = bottom-left. Changes `image`."""
+    cv2.putText(image, text, (x, y), FONT, TILE_FONT_SCALE, TILE_LABEL_OUTLINE, 3, cv2.LINE_AA)
+    cv2.putText(image, text, (x, y), FONT, TILE_FONT_SCALE, TILE_LABEL_COLOUR, 1, cv2.LINE_AA)
+
+
+def camera_tile(
+    raw: Optional[np.ndarray],
+    results: Sequence[ZoneResult],
+    tile_size: Tuple[int, int],
+    label: str,
+) -> np.ndarray:
+    """Shrink one raw camera image to `tile_size` and draw its D1 boxes, coloured by zone.
+
+    Inputs: raw = full raw frame (None = no image: a dark tile); results = the D3 results of
+    this camera (boxes in raw-frame pixels); label = camera name written in the corner.
+    Why: boxes are drawn AFTER shrinking (scaled), so they stay sharp on a small tile.
+    """
+    tile_w, tile_h = tile_size
+    if raw is None:
+        tile = np.full((tile_h, tile_w, 3), BAR_BACKGROUND, dtype=np.uint8)
+        draw_tile_text(tile, f"{label}: no image", TEXT_MARGIN_PX, tile_h // 2)
+        return tile
+    tile = cv2.resize(raw, (tile_w, tile_h), interpolation=cv2.INTER_AREA)
+    scale_x = tile_w / raw.shape[1]
+    scale_y = tile_h / raw.shape[0]
+    for item in results:
+        left, top, right, bottom = item.detection.detection.box_xyxy
+        corner_1 = (int(round(left * scale_x)), int(round(top * scale_y)))
+        corner_2 = (int(round(right * scale_x)), int(round(bottom * scale_y)))
+        cv2.rectangle(tile, corner_1, corner_2, ZONE_COLOURS[item.zone], TILE_BOX_THICKNESS_PX)
+    draw_tile_text(tile, label, TEXT_MARGIN_PX, TEXT_MARGIN_PX + 10)
+    return tile
+
+
+def compose_demo_frame(
+    layout: DemoLayout, bar: np.ndarray, birdseye: np.ndarray, tiles: Sequence[np.ndarray]
+) -> np.ndarray:
+    """Put the alarm bar, the bird's-eye view and the 4 tiles into one picture.
+
+    Inputs: bar from draw_alarm_bar (any width; it is cut or padded to the picture width),
+    birdseye = the full-size bird's-eye image (scaled here), tiles = 4 images of
+    layout.tile_size, top to bottom. Output: image of layout.frame_size.
+    """
+    if len(tiles) != 4:
+        raise ValueError(f"Need 4 camera tiles, got {len(tiles)}")
+    width, height = layout.frame_size
+    out = np.zeros((height, width, 3), dtype=np.uint8)
+    bar_w = min(width, bar.shape[1])
+    out[:BAR_HEIGHT_PX, :bar_w] = bar[:BAR_HEIGHT_PX, :bar_w]
+    view_w, view_h = layout.birdseye_size
+    scaled = cv2.resize(birdseye, (view_w, view_h), interpolation=cv2.INTER_AREA)
+    out[BAR_HEIGHT_PX : BAR_HEIGHT_PX + view_h, :view_w] = scaled
+    tile_w, tile_h = layout.tile_size
+    for number, tile in enumerate(tiles):
+        if tile.shape[:2] != (tile_h, tile_w):
+            raise ValueError(
+                f"Tile {number} is {tile.shape[1]} x {tile.shape[0]}, need {tile_w} x {tile_h}"
+            )
+        top = BAR_HEIGHT_PX + number * tile_h
+        out[top : top + tile_h, view_w : view_w + tile_w] = tile
+    return out
