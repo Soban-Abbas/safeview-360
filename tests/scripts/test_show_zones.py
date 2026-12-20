@@ -103,3 +103,24 @@ def test_out_with_equals_sign_is_used(script, tmp_path):
     parsed = parse_args(args + [f"--out={tmp_path}"], default_out=script.DEFAULT_OUT_DIR)
     assert parsed.out == str(tmp_path)
     assert parse_args(args, default_out=script.DEFAULT_OUT_DIR).out == str(script.DEFAULT_OUT_DIR)
+
+
+def test_lens_circle_from_the_coverage_config_is_used(script, tmp_path, capsys):
+    """With a 10 degree lens circle every box (about 27 degrees off-axis) has no position:
+    the script places boxes like the demo (D2 lens circle from --coverage-config)."""
+    data, config_path, calibration_path, canvas_path = make_fake_dataset(tmp_path, CANVAS_CONFIG)
+    vehicle_path = tmp_path / "car.json"
+    PROFILE.save(vehicle_path)
+    coverage_path = tmp_path / "coverage.json"
+    coverage_path.write_text(
+        '{"max_fisheye_angle_deg": 10.0, "image_border_margin_px": 10, '
+        '"region_distance_m": 2.0, "cell_size_m": 0.05}',
+        encoding="utf-8",
+    )
+    args = ["--root", str(data), "--config", str(config_path), "--calibration"]
+    args += [str(calibration_path), "--canvas", str(canvas_path), "--vehicle", str(vehicle_path)]
+    args += ["--coverage-config", str(coverage_path), "--index", "0", "--out", str(tmp_path / "o")]
+    assert script.main(args, FixedDetector()) == 0
+    printed = capsys.readouterr().out
+    assert printed.count("ground X") == 0
+    assert printed.count("valid lens area") == 4
