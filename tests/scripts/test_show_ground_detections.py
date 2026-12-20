@@ -12,11 +12,16 @@ import cv2
 import numpy as np
 import pytest
 
+from fake_calibration import four_cameras
 from fake_dataset import make_fake_dataset
 from safeview360.birdseye.canvas import BirdseyeCanvas
 from safeview360.core.types import CameraId
 from safeview360.detection.detector import Detection, Detector
-from safeview360.detection.ground_position import REASON_TOO_FAR, GroundDetection
+from safeview360.detection.ground_position import (
+    REASON_NO_GROUND_HIT,
+    REASON_TOO_FAR,
+    GroundDetection,
+)
 from safeview360.vehicle.profile import VehicleProfile
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
@@ -125,3 +130,33 @@ def test_main_prints_positions_and_saves_images(script, tmp_path, capsys):
     assert isinstance(cv2.imread(str(out / "ground_0.jpg")), np.ndarray)
     for camera_id in CameraId:
         assert isinstance(cv2.imread(str(out / f"raw_{camera_id.value}_0.jpg")), np.ndarray)
+
+
+def _coverage_config(tmp_path, angle_deg: float) -> str:
+    """A coverage config file with the given lens-circle angle (other values as the repo)."""
+    path = tmp_path / f"coverage_{angle_deg:g}.json"
+    path.write_text(
+        f'{{"max_fisheye_angle_deg": {angle_deg}, "image_border_margin_px": 10, '
+        '"region_distance_m": 2.0, "cell_size_m": 0.05}',
+        encoding="utf-8",
+    )
+    return str(path)
+
+
+def test_make_positioner_uses_the_lens_circle(script, tmp_path):
+    """Contact pixel (79.5, 79.5) of the fake fisheye is about 27 degrees off the lens axis:
+    a 95 degree circle keeps it, a 10 degree circle refuses it (dark ring, like the demo)."""
+    detection = Detection("person", 0.7, (70.0, 50.0, 90.0, 80.0), camera=CameraId.FRONT)
+    base = ["--root", "r", "--config", "c", "--calibration", "a.json"]
+    wide = script.parse_args(base + ["--coverage-config", _coverage_config(tmp_path, 95.0)])
+    narrow = script.parse_args(base + ["--coverage-config", _coverage_config(tmp_path, 10.0)])
+    calibration = four_cameras("fisheye")
+    assert script.make_positioner(wide, calibration, PROFILE).locate(detection).ground_xy_m
+    refused = script.make_positioner(narrow, calibration, PROFILE).locate(detection)
+    assert refused.no_position_reason == REASON_NO_GROUND_HIT
+
+
+def test_default_coverage_config_is_the_repo_file(script):
+    args = script.parse_args(["--root", "r", "--config", "c", "--calibration", "a.json"])
+    assert Path(args.coverage_config).name == "coverage.json"
+    assert Path(args.coverage_config).is_file()

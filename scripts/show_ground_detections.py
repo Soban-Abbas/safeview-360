@@ -7,6 +7,8 @@ stitched bird's-eye image (C1 warp, C2 stitch, C3 car icon). How to check by eye
   (the side nearest the camera that saw it: wheels touch the ground there).
 - A dot with a ring is "cut at the bottom": the real contact point may be closer.
 - Boxes without a ground position are printed with the reason and not drawn.
+- Like the demo, a fisheye contact pixel outside the lens circle (`max_fisheye_angle_deg` in
+  `--coverage-config`, D5) gets no ground position (dark ring).
 Also saves each raw frame with its boxes and the contact pixel. Images go to a folder OUTSIDE
 the repo (dataset images must never be committed). Needs real data and the real model, so it is
 a script, not a unit test. Install once: pip install -e ".[detection]".
@@ -39,7 +41,9 @@ from safeview360.birdseye.car_icon import build_car_icon, draw_car_icon
 from safeview360.birdseye.scale_bar import draw_scale_bar
 from safeview360.birdseye.seam_fixed import camera_regions, load_seam_config
 from safeview360.birdseye.warp import build_ground_warp_maps, warp_to_canvas
+from safeview360.calibration.model import CalibrationFile
 from safeview360.core.types import CameraId
+from safeview360.detection.coverage_config import load_coverage_config
 from safeview360.detection.detector import Detector, detect_frame_set
 from safeview360.detection.detector_config import load_detector_config
 from safeview360.detection.ground_position import (
@@ -53,6 +57,7 @@ from safeview360.io.image_sequence import ImageSequenceSource
 from safeview360.vehicle.profile import VehicleProfile
 
 DEFAULT_OUT_DIR = Path(tempfile.gettempdir()) / "safeview360_ground_detections"
+DEFAULT_COVERAGE_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "coverage.json"
 
 # Dot colour (B, G, R) per camera, so it is clear which camera placed which dot.
 CAMERA_COLOURS = {
@@ -87,9 +92,28 @@ def parse_args(
     parser.add_argument(
         "--detection-config", default=str(DEFAULT_DETECTION_CONFIG), help="detector config (JSON)"
     )
+    parser.add_argument(
+        "--coverage-config", default=str(DEFAULT_COVERAGE_CONFIG), help="coverage config (D5)"
+    )
     parser.add_argument("--index", type=int, nargs="+", default=[700], help="frame index(es)")
     parser.add_argument("--out", default=str(default_out), help="image folder, outside repo")
     return parser.parse_args(argv)
+
+
+def make_positioner(
+    args: argparse.Namespace, calibration: CalibrationFile, profile: VehicleProfile
+) -> GroundPositioner:
+    """The D2 GroundPositioner as the demo builds it: max distance and lens circle from config.
+
+    Inputs: args with detection_config and coverage_config paths; calibration; profile.
+    Why one helper: every check script must place boxes exactly like scripts/run_demo.py.
+    """
+    return GroundPositioner(
+        calibration,
+        profile,
+        load_max_ground_distance_m(args.detection_config),
+        max_fisheye_angle_deg=load_coverage_config(args.coverage_config).max_fisheye_angle_deg,
+    )
 
 
 def describe(result: GroundDetection) -> str:
@@ -164,9 +188,7 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
     calibration = load_calibration(args)
     canvas = load_canvas(args.canvas)
     profile = VehicleProfile.load(args.vehicle)
-    positioner = GroundPositioner(
-        calibration, profile, load_max_ground_distance_m(args.detection_config)
-    )
+    positioner = make_positioner(args, calibration, profile)
     seams = load_seam_config(args.seams)
     maps = build_ground_warp_maps(calibration, canvas)
     valid = {camera_id: camera_maps.valid for camera_id, camera_maps in maps.items()}
