@@ -21,7 +21,7 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
 | D2 | Box to ground meters using `GroundProjector`; distance to the car rectangle | Unit tests with a fake calibration and known points | DONE |
 | D3 | Zones: classify distance into GREEN/YELLOW/RED/BLIND using profile settings; draw helper for the bird's-eye view | Tests for every boundary | DONE |
 | D4 | Alarm logic (state machine, debounce, hold time); sound moved to E2 | State machine tests | DONE |
-| D5 | Blind-spot region from calibration coverage | Test with a synthetic calibration | TODO |
+| D5 | Blind-spot region from calibration coverage | Test with a synthetic calibration | DONE |
 | D6 | Evaluation script: alarm accuracy (correct, missed, false), alarm delay, fps, distance error against Blender ground truth | Table for the report | TODO |
 | D7 | (Only if needed) fine-tune on our own images; document the data and results | Measured improvement | TODO |
 
@@ -65,6 +65,13 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   back camera pixel (60, 900) -> (2.9, -0.1) m; others are hundreds of meters away and are caught by
   the 20 m maximum). A box whose bottom-centre falls in that ring is unlikely, because nothing is
   visible there, but it is not impossible.
+  **Changed in D5:** `GroundPositioner(..., max_fisheye_angle_deg=...)` refuses a fisheye contact
+  pixel farther than that angle from the lens axis (95 degrees in `configs/coverage.json`) with
+  the reason "camera ray does not hit the ground in the valid lens area" (the same text as before,
+  so the D3 / D4 rules for "no ground hit" apply: cut -> RED, otherwise UNKNOWN). The pixel
+  (60, 900) above is at 107 degrees and is now refused. `None` (the default) keeps the old
+  behaviour; `scripts/run_demo.py` passes the config value. The 9 data1 boxes of frames 700 and
+  790 keep their positions (largest contact angle 87.6 degrees). Pinhole cameras are not changed.
 - A point on or inside the car rectangle gives distance 0.0 (for example when part of our own car
   is detected, or with a cut box).
 - The box must be in pixels of the full raw frame (the calibration's image size). If a dev mode
@@ -108,7 +115,8 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   An object there may not be seen at all, or only badly, so it counts as dangerous.
   D3 only gives the hook: `classify(..., blind_region)` takes a function "is this ground point
   blind?"; D5 builds that function from the calibration. Until D5 there is no blind region
-  (`None`) and nothing is BLIND. The function must return a bool (TypeError otherwise, so a
+  (`None`) and nothing is BLIND. D5 gives `CoverageMap.is_blind` (see "Coverage and blind
+  region (D5)" below). The function must return a bool (TypeError otherwise, so a
   forgotten `return` is not read as "not blind"); its own errors are passed on (fail loudly).
   The area under the car is NOT the blind zone: a point there has
   distance 0 and is RED. RED is checked before BLIND, so a very near object stays RED.
@@ -139,12 +147,12 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   distance error is measured in D6; the 0.5 / 1.5 m defaults are not tuned on real data.
 - The cut rule is one zone step, not a measured margin: a cut box at 10 m becomes YELLOW, even
   though it is probably not that close.
-- No blind zone until D5.
+- The blind region (D5) is empty on data1 with the agreed settings (see D5 limits).
 - Dark fisheye ring (D2 limit): between the visible lens circle and B4's lens limit there is a
-  thin dark ring where B4 still gives a number, and it can be wrong. A near object whose
-  bottom-centre falls there could get a wrong distance and even be shown GREEN. Unlikely, since
-  nothing is visible in that ring, but not impossible. Fixed by the lens-circle mask planned
-  in D5.
+  thin dark ring where B4 still gives a number, and it can be wrong. Fixed in D5 when the
+  `GroundPositioner` gets `max_fisheye_angle_deg` (the demo does; the older check scripts
+  `show_ground_detections.py`, `show_zones.py`, `show_alarm_timeline.py` do not, so they keep
+  their documented results).
 - A box without a ground hit that is NOT cut stays UNKNOWN and never starts an alarm, even if
   it is near (for example its bottom-centre in the outer corner of a fisheye image but the box
   not reaching the image bottom).
@@ -203,6 +211,47 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   would be a new decision and a new setting in `configs/alarm.json`; not added in D4.
 - `confirm_frames` and `hold_s` are agreed values, not tuned; the alarm delay is measured in D6.
 - WARNING shares the settings of ALARM; it cannot have its own numbers yet.
+
+## Coverage and blind region (D5)
+- Code: `detection/coverage.py` (`CoverageMap`, `build_coverage_map`, `camera_counts`,
+  `seen_well_masks`, `distances_to_rectangle_m`), settings in `detection/coverage_config.py`
+  with `configs/coverage.json`, lens checks in `geometry/lens_area.py`, drawing in
+  `birdseye/blind_overlay.py`.
+- Built ONCE per calibration and car: a grid of cells of `cell_size_m` (0.05 m) reaching
+  `region_distance_m` + one cell around the car rectangle. The C1 warp maps of that grid give,
+  for every cell centre, the raw pixel of each camera that sees it (`valid`, from B4).
+- A camera sees a cell WELL when: B4 sees the cell centre, AND (fisheye) its raw pixel is at
+  most `max_fisheye_angle_deg` (95) from the lens axis (the visible lens circle), AND the pixel
+  is at least `image_border_margin_px` (10) inside every image edge. Exactly on a limit counts
+  as seen.
+- A ground point is BLIND when it is outside the car rectangle (distance > 0), at most
+  `region_distance_m` (2.0 m, the limit itself included) from it, and its cell is seen well by
+  NO camera. Farther points and points under or on the car are never BLIND (under the car is
+  RED, D3). The cell centre decides for the whole cell.
+- Plugged into D3: `classify_all(located, limits, coverage.is_blind)`. RED is still checked
+  first, BLIND counts as RED in D4 (unchanged).
+- Settings (`configs/coverage.json`, every key required, unknown keys refused):
+  `max_fisheye_angle_deg` (0 to 180, also used by D2), `image_border_margin_px` (>= 0),
+  `region_distance_m` (0 to 20), `cell_size_m` (0 to `region_distance_m`).
+- Demo: `scripts/run_demo.py` always uses the blind region for the zones; `--show-blind` also
+  tints it magenta on the bird's-eye view.
+- Check: `scripts/show_coverage.py` tints the bird's-eye by camera count (red 0, yellow 1,
+  green 2+) and the blind region magenta, and prints the areas (images outside the repo).
+
+### Limits of the blind region (say these in the report)
+- The car body is not modelled (flat ground, as C1): ground hidden behind the bumper or a door
+  mirror still counts as seen. Real blind spots near a car come mostly from the body, so this
+  region can be smaller than the real one.
+- Tall objects are not modelled either: ground behind a pillar or a parked car counts as seen.
+- On data1 the blind region is EMPTY with the agreed settings (95 degrees, 10 px, 2 m): every
+  cell within 2 m of the car is seen well by at least one camera (13.4 m2 by one camera,
+  26.5 m2 by two or more). Even 85 degrees left it empty. So BLIND is not seen on data1; it is
+  checked by the unit tests and by a strict test setting (60 degrees, not committed: 6.7 m2
+  blind, wedges at the 4 car corners on frame 700).
+- A detection only has a ground point if some camera saw it, so in practice BLIND means "seen
+  only at the lens edge or the image border", not "not seen at all".
+- One lens-circle angle for all cameras (no per-camera value yet). The image sharpness (pixels
+  per meter of ground) is not part of "seen well".
 
 ## Notes
 - Detection output is an aid, not a guarantee. Report errors honestly.
@@ -266,7 +315,15 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
 - PR #23 review fixes: the endless-hold limit and the "hold only checked at fed frames" note
   above, "feed only detector frames", inputs checked before the frame time is saved,
   `AlarmState` self-check, `hold_s` / `max_gap_s` at most 3600 s.
-- Next task: D5 (blind-spot region from calibration coverage, with the lens-circle mask)
-- Notes / blockers: none. Left for later (PR #21 review): a visible-area (lens circle) mask per
-  camera to also refuse the thin dark fisheye ring, in D5, which needs that mask anyway; move
+- D5 DONE (2026-12-20): `detection/coverage.py`, `detection/coverage_config.py`,
+  `configs/coverage.json`, `geometry/lens_area.py`, `birdseye/blind_overlay.py`; D2 lens circle
+  (`max_fisheye_angle_deg`); demo `--show-blind`. See "Coverage and blind region (D5)" above.
+  Tests with a fake straight-down pinhole and fisheye: a point the camera sees is not blind, a
+  point no camera sees is blind, the 10 px margin, the lens circle, under the car, the 2 m
+  limit, the D3 hook gives BLIND and leaves every other zone unchanged; D2: a dark-ring pixel
+  is refused (cut stays cut), inside the circle and pinhole unchanged.
+  Check: `scripts/show_coverage.py` on data1 frame 700: blind 0.00 m2 within 2 m, sides seen
+  by one camera, front and back by two or more.
+- Next task: D6 (evaluation script, needs the Blender ground truth from module G)
+- Notes / blockers: none. Left for later: move
   `CUT_AT_BOTTOM_TOLERANCE_PX` (1 pixel) to `configs/detection.json` only if D6 shows it matters.
