@@ -177,3 +177,28 @@ def test_setup_errors_are_one_short_line(script, tmp_path, capsys, change):
     args += ["--start", "0", "--end", "3", "--no-window", "--video", str(tmp_path / "d.mp4")]
     assert script.main(args, CountingDetector()) == 1
     assert capsys.readouterr().err.startswith("Cannot start the demo:")
+
+
+def test_show_blind_runs(script, tmp_path, capsys):
+    """--show-blind builds the blind overlay once and the demo still writes every frame."""
+    video = tmp_path / "demo" / "blind.mp4"
+    args = four_frame_dataset(tmp_path)
+    args += ["--start", "0", "--end", "1", "--step", "1", "--no-window", "--video", str(video)]
+    args += ["--fps", "10", "--show-blind"]
+    assert script.main(args, CountingDetector()) == 0
+    assert "2 frames (2 with the detector)" in capsys.readouterr().out
+
+
+def test_bad_coverage_config_is_one_short_line(script, tmp_path, capsys):
+    """A coverage config with a bad value stops the demo with a short message."""
+    bad = tmp_path / "coverage.json"
+    bad.write_text(
+        '{"max_fisheye_angle_deg": 200, "image_border_margin_px": 10, '
+        '"region_distance_m": 2.0, "cell_size_m": 0.05}',
+        encoding="utf-8",
+    )
+    args = four_frame_dataset(tmp_path) + ["--start", "0", "--end", "1", "--no-window"]
+    args += ["--video", str(tmp_path / "v.mp4")]
+    args += ["--coverage-config", str(bad)]
+    assert script.main(args, CountingDetector()) == 1
+    assert "Cannot start the demo: Coverage config" in capsys.readouterr().err
