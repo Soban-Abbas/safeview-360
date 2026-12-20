@@ -21,6 +21,7 @@ from safeview360.core.config import load_json_config
 from safeview360.core.types import CameraId
 from safeview360.detection.detector import Detection
 from safeview360.geometry.ground_projection import GroundProjector
+from safeview360.geometry.lens_area import inside_lens_circle
 from safeview360.vehicle.profile import VehicleProfile
 
 # Key in configs/detection.json: farthest allowed distance from the car rectangle, meters.
@@ -40,6 +41,8 @@ CUT_AT_BOTTOM_TOLERANCE_PX = 1.0
 # Reasons for "no ground position" (text, so logs and the UI can show them as they are).
 REASON_NO_CAMERA = "no camera id on the detection"
 REASON_NO_CALIBRATION = "camera has no calibration"
+# "Valid lens area" includes the visible fisheye circle when GroundPositioner is given
+# max_fisheye_angle_deg (D5): a contact pixel in the dark ring outside it gets this reason too.
 REASON_NO_GROUND_HIT = "camera ray does not hit the ground in the valid lens area"
 REASON_TOO_FAR = "too far"
 
@@ -157,10 +160,24 @@ class GroundPositioner:
         calibration: CalibrationFile,
         profile: VehicleProfile,
         max_ground_distance_m: float,
+        max_fisheye_angle_deg: Optional[float] = None,
     ) -> None:
-        """Prepare the projector and the car rectangle; check the maximum distance."""
+        """Prepare the projector and the car rectangle; check the settings.
+
+        max_fisheye_angle_deg (D5, `configs/coverage.json`): a fisheye contact pixel farther than
+        this from the lens axis is in the dark ring outside the visible lens circle and gets
+        "no ground position" (REASON_NO_GROUND_HIT). None = no circle check (only B4's lens
+        formula limit, the D2 behaviour before D5). Pinhole cameras are not affected.
+        Why: in that ring B4 still gives a ground point, but nothing in the picture backs it up.
+        """
         if not max_ground_distance_m > 0:
             raise ValueError(f"max_ground_distance_m must be above 0, got {max_ground_distance_m}")
+        if max_fisheye_angle_deg is not None and not 0 < max_fisheye_angle_deg < 180:
+            raise ValueError(
+                f"max_fisheye_angle_deg must be above 0 and below 180, got {max_fisheye_angle_deg}"
+            )
+        self._cameras = calibration.cameras
+        self._max_fisheye_angle_deg = max_fisheye_angle_deg
         self._projector = GroundProjector(calibration)
         self._image_heights = {
             camera_id: camera.image_size[1] for camera_id, camera in calibration.cameras.items()
@@ -184,13 +201,23 @@ class GroundPositioner:
 
         bottom = detection.box_xyxy[3]
         cut = bottom >= self._image_heights[camera] - CUT_AT_BOTTOM_TOLERANCE_PX
-        ground = self._projector.pixel_to_ground(camera, contact_pixel(detection.box_xyxy))
+        pixel = contact_pixel(detection.box_xyxy)
+        if not self._inside_lens_circle(camera, pixel):
+            return _no_position(detection, cut, REASON_NO_GROUND_HIT)
+        ground = self._projector.pixel_to_ground(camera, pixel)
         if ground is None:
             return _no_position(detection, cut, REASON_NO_GROUND_HIT)
         distance = distance_to_footprint_m(ground, self._corners)
         if distance > self._max_distance_m:
             return _no_position(detection, cut, REASON_TOO_FAR)
         return GroundDetection(replace(detection, ground_xy_m=ground), distance, cut, None)
+
+    def _inside_lens_circle(self, camera: CameraId, pixel: Tuple[float, float]) -> bool:
+        """True if the pixel is inside the visible lens circle (always True without a limit)."""
+        if self._max_fisheye_angle_deg is None:
+            return True
+        inside = inside_lens_circle(self._cameras[camera], pixel, self._max_fisheye_angle_deg)
+        return bool(inside[0])
 
     def locate_all(
         self, detections: Dict[CameraId, List[Detection]]
