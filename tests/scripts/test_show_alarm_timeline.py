@@ -53,6 +53,7 @@ def script(monkeypatch):
     spec.loader.exec_module(module)
     yield module
     for name in (
+        "show_ground_detections",
         "show_ground_points",
         "show_birdseye_warp",
         "show_birdseye_stitch",
@@ -118,3 +119,38 @@ def test_main_alarm_turns_on_after_two_red_frames(script, tmp_path, capsys):
     assert [line.split()[4] for line in lines] == ["OFF", "ALARM", "ALARM", "ALARM"]
     assert isinstance(cv2.imread(str(out / "alarm_0_off.jpg")), np.ndarray)
     assert isinstance(cv2.imread(str(out / "alarm_1_alarm.jpg")), np.ndarray)
+
+
+def _coverage_config(tmp_path: Path, angle_deg: float, margin_px: int) -> str:
+    """A coverage config file with the given lens circle and border margin."""
+    path = tmp_path / "coverage.json"
+    path.write_text(
+        f'{{"max_fisheye_angle_deg": {angle_deg}, "image_border_margin_px": {margin_px}, '
+        '"region_distance_m": 2.0, "cell_size_m": 0.05}',
+        encoding="utf-8",
+    )
+    return str(path)
+
+
+def test_lens_circle_from_the_coverage_config_is_used(script, tmp_path, capsys):
+    """10 degree lens circle: the RED boxes (about 27 degrees off-axis) get no ground position
+    (UNKNOWN, not cut), and UNKNOWN never starts an alarm: always OFF."""
+    args = four_frame_dataset(tmp_path, PROFILE)
+    args += ["--coverage-config", _coverage_config(tmp_path, 10.0, 10)]
+    args += ["--start", "0", "--end", "3", "--step", "1", "--no-images"]
+    assert script.main(args, FixedDetector()) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if " t " in line]
+    assert [line.split()[4] for line in lines] == ["OFF", "OFF", "OFF", "OFF"]
+
+
+def test_blind_region_is_used(script, tmp_path, capsys):
+    """Tiny zones make the boxes GREEN (0.37 m), but a 70 px border margin leaves no pixel of
+    the 160 x 120 image "seen well", so the whole 2 m region is blind: BLIND gives the ALARM."""
+    small_zones = VehicleProfile(**{**PROFILE.__dict__, "zones": ZoneDistances(0.1, 0.2)})
+    args = four_frame_dataset(tmp_path, small_zones)
+    args += ["--coverage-config", _coverage_config(tmp_path, 95.0, 70)]
+    args += ["--start", "0", "--end", "3", "--step", "1", "--no-images"]
+    assert script.main(args, FixedDetector()) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if " t " in line]
+    assert [line.split()[4] for line in lines] == ["OFF", "ALARM", "ALARM", "ALARM"]
+    assert "blind" in lines[1]
