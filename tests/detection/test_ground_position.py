@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from fake_calibration import SMALL_SIZE, four_cameras, pose
+from fake_calibration import FISHEYE_D, FISHEYE_K, SMALL_SIZE, four_cameras, pose
 
 from safeview360.calibration.model import CalibrationFile, CameraCalibration
 from safeview360.core.types import CameraId
@@ -21,6 +21,7 @@ from safeview360.detection.ground_position import (
     load_max_ground_distance_m,
     max_ground_distance_from_dict,
 )
+from safeview360.geometry.fisheye_model import project_fisheye
 from safeview360.vehicle.profile import VehicleProfile
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "detection.json"
@@ -270,3 +271,76 @@ def test_locate_all_refuses_a_detection_under_the_wrong_camera():
     left_box = Detection("car", 0.9, LOWER_MIDDLE_BOX, camera=CameraId.LEFT)
     with pytest.raises(ValueError, match="listed under"):
         _fisheye_positioner().locate_all({CameraId.RIGHT: [left_box]})
+
+
+def _fisheye_ring_box(angle_deg: float):
+    """Box whose bottom-centre is the fake fisheye pixel angle_deg from the lens axis.
+
+    The ray goes down and to the right in the image (direction 0.8, 0.6), so a large angle
+    still lands inside the 160 x 120 image. The box is 2 px wide around that pixel.
+    """
+    angle = np.radians(angle_deg)
+    ray = np.array([[0.8 * np.sin(angle), 0.6 * np.sin(angle), np.cos(angle)]])
+    u, v = project_fisheye(ray, FISHEYE_K, FISHEYE_D)[0]
+    # contact_pixel subtracts 0.5 from the box edges (edge -> centre positions).
+    return (u - 0.5, v - 10.0, u + 1.5, v + 0.5)
+
+
+def test_dark_ring_point_has_a_position_without_the_circle_check():
+    """Before D5 (no max_fisheye_angle_deg) a pixel at 100 degrees still gets a ground point."""
+    detection = Detection("person", 0.6, _fisheye_ring_box(100.0), camera=CameraId.FRONT)
+    result = GroundPositioner(four_cameras("fisheye"), PROFILE, 20.0).locate(detection)
+    assert result.no_position_reason is None
+
+
+def test_dark_ring_point_is_refused_with_the_circle_check():
+    """With the lens circle at 95 degrees, a pixel at 100 degrees is in the dark ring."""
+    detection = Detection("person", 0.6, _fisheye_ring_box(100.0), camera=CameraId.FRONT)
+    positioner = GroundPositioner(
+        four_cameras("fisheye"), PROFILE, 20.0, max_fisheye_angle_deg=95.0
+    )
+    result = positioner.locate(detection)
+    assert result.no_position_reason == REASON_NO_GROUND_HIT
+    assert result.ground_xy_m is None
+    assert result.distance_m is None
+
+
+def test_point_inside_the_circle_keeps_the_same_position():
+    """A pixel at 90 degrees is inside a 95 degree circle: same answer as without the check."""
+    detection = Detection("person", 0.6, _fisheye_ring_box(90.0), camera=CameraId.FRONT)
+    without = GroundPositioner(four_cameras("fisheye"), PROFILE, 20.0).locate(detection)
+    with_circle = GroundPositioner(
+        four_cameras("fisheye"), PROFILE, 20.0, max_fisheye_angle_deg=95.0
+    ).locate(detection)
+    assert with_circle == without
+    assert with_circle.no_position_reason is None
+
+
+def test_dark_ring_keeps_the_cut_flag():
+    """A refused box that reaches the image bottom stays cut, so D3 makes it RED."""
+    box = _fisheye_ring_box(100.0)
+    cut_box = (box[0], box[1], box[2], 120.0)
+    detection = Detection("person", 0.6, cut_box, camera=CameraId.FRONT)
+    positioner = GroundPositioner(
+        four_cameras("fisheye"), PROFILE, 20.0, max_fisheye_angle_deg=95.0
+    )
+    result = positioner.locate(detection)
+    # The bottom-centre moves to the image bottom; that pixel is outside the circle too.
+    assert result.no_position_reason == REASON_NO_GROUND_HIT
+    assert result.cut_at_bottom
+
+
+def test_pinhole_camera_ignores_the_circle_limit():
+    """A tiny limit changes nothing for a pinhole camera (it has no lens circle)."""
+    box = (70.0, 50.0, 90.0, 80.0)
+    without = GroundPositioner(_looking_down_calibration(), PROFILE, 20.0).locate(_front_box(box))
+    with_limit = GroundPositioner(
+        _looking_down_calibration(), PROFILE, 20.0, max_fisheye_angle_deg=1.0
+    ).locate(_front_box(box))
+    assert with_limit == without
+
+
+@pytest.mark.parametrize("bad", [0.0, 180.0, -5.0, float("nan")])
+def test_bad_circle_limit_is_refused(bad):
+    with pytest.raises(ValueError, match="max_fisheye_angle_deg"):
+        GroundPositioner(four_cameras("fisheye"), PROFILE, 20.0, max_fisheye_angle_deg=bad)

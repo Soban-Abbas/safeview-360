@@ -1,0 +1,7 @@
+{
+  "_note": "Camera coverage and blind region (task D5, detection/coverage.py). max_fisheye_angle_deg: largest angle from the lens axis that shows a real picture (visible lens circle; data1 goes dark at about 98 to 100 degrees); also used by D2 to refuse ground points in the dark fisheye ring; pinhole cameras ignore it. image_border_margin_px: a camera sees a point well only at least this many pixels inside the image edge (coverage only, not D2). region_distance_m: the blind region is looked for up to this distance from the car rectangle (meters). cell_size_m: side of one coverage grid cell (meters).",
+  "max_fisheye_angle_deg": 95.0,
+  "image_border_margin_px": 10,
+  "region_distance_m": 2.0,
+  "cell_size_m": 0.05
+}

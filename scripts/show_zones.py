@@ -1,11 +1,12 @@
 """Run D1 + D2 + D3 on real frames: zone rings around the car and detections coloured by zone.
 
-For each frame index: detect on the 4 RAW frames (D1), put each box on the ground (D2), decide
-its safety zone (D3, limits from the vehicle profile, defaults red 0.5 m and yellow 1.5 m from
+For each frame index: detect on the 4 RAW frames (D1), put each box on the ground (D2, with the
+lens circle of `--coverage-config`, like the demo), decide its safety zone (D3, with the D5 blind
+region, limits from the vehicle profile, defaults red 0.5 m and yellow 1.5 m from
 the car rectangle), print it, and draw it on the stitched bird's-eye image (C1 warp, C2 stitch,
 C3 car icon) with the red and yellow zone lines. How to check by eye:
 - The red and yellow lines are rounded rectangles around the car icon, 0.5 m and 1.5 m out.
-- A dot's colour is its zone: green, yellow, red (magenta = blind, only once D5 exists).
+- A dot's colour is its zone: green, yellow, red, magenta = blind (D5).
   A circle around a dot = box cut at the image bottom (moved one zone closer).
 - UNKNOWN detections (no ground position) are printed with the reason and not drawn.
 Images go to a folder OUTSIDE the repo (dataset images must never be committed). Needs real
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import List, Optional
 
 # Same folder (scripts/): reuse the argument parser and helpers of the D2 check script.
-from show_ground_detections import describe, parse_args
+from show_ground_detections import describe, make_positioner, parse_args
 from show_ground_points import is_inside_repo, load_calibration, save_image
 
 from safeview360.birdseye.blend import build_stitch_weights, stitch
@@ -40,7 +41,8 @@ from safeview360.birdseye.zone_overlay import (
 )
 from safeview360.detection.detector import Detector, detect_frame_set
 from safeview360.detection.detector_config import load_detector_config
-from safeview360.detection.ground_position import GroundPositioner, load_max_ground_distance_m
+from safeview360.detection.coverage import build_coverage_map
+from safeview360.detection.coverage_config import load_coverage_config
 from safeview360.detection.yolo_detector import YoloDetector
 from safeview360.detection.zones import ZoneResult, classify_all
 from safeview360.io.image_sequence import ImageSequenceSource
@@ -72,9 +74,8 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
     canvas = load_canvas(args.canvas)
     profile = VehicleProfile.load(args.vehicle)
     limits = profile.zone_distances()
-    positioner = GroundPositioner(
-        calibration, profile, load_max_ground_distance_m(args.detection_config)
-    )
+    positioner = make_positioner(args, calibration, profile)
+    coverage = build_coverage_map(calibration, profile, load_coverage_config(args.coverage_config))
     seams = load_seam_config(args.seams)
     maps = build_ground_warp_maps(calibration, canvas)
     valid = {camera_id: camera_maps.valid for camera_id, camera_maps in maps.items()}
@@ -90,7 +91,7 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
         for index in args.index:
             frame_set = source.frame_set_at(index)
             placed = positioner.locate_all(detect_frame_set(detector, frame_set))
-            zones = classify_all(placed, limits)  # no blind region until D5
+            zones = classify_all(placed, limits, coverage.is_blind)
             print(f"frame {index}")
             for camera, camera_zones in zones.items():
                 for item in camera_zones:

@@ -2,9 +2,10 @@
 
 Plays a stretch of recorded frames like a video. Every frame: warp and stitch the 4 raw images
 into the bird's-eye view (C1, C2) with the car icon and scale bar (C3) and the zone lines (D3).
-Every `--step`-th frame: detect on the raw frames (D1), place each box on the ground (D2),
-decide its zone (D3) and feed the alarm (D4, only detector frames are fed). Frames in between
-reuse the last detections and alarm state, and the bar says from which frame they come.
+Every `--step`-th frame: detect on the raw frames (D1), place each box on the ground (D2, lens
+circle from the coverage config), decide its zone (D3, with the D5 blind region) and feed the
+alarm (D4, only detector frames are fed). Frames in between reuse the last detections and
+alarm state, and the bar says from which frame they come. `--show-blind`: tint the blind region.
 Optional: save every shown frame as an mp4 OUTSIDE the repo (`--video`), with or without the
 window (`--no-window`). Keys: space = pause/play, right arrow or d = next frame, q or Esc = quit.
 Needs real data and the real model, so it is a script, not a unit test.
@@ -34,6 +35,7 @@ from show_detections import DEFAULT_DETECTION_CONFIG
 from show_ground_points import is_inside_repo, load_calibration
 
 from safeview360.birdseye.blend import build_stitch_weights, stitch
+from safeview360.birdseye.blind_overlay import build_blind_overlay, draw_blind_overlay
 from safeview360.birdseye.canvas import load_canvas
 from safeview360.birdseye.car_icon import build_car_icon, draw_car_icon
 from safeview360.birdseye.scale_bar import draw_scale_bar
@@ -47,6 +49,8 @@ from safeview360.birdseye.zone_overlay import (
 from safeview360.core.types import CameraId
 from safeview360.detection.alarm import AlarmStateMachine, all_zone_results
 from safeview360.detection.alarm_config import load_alarm_config
+from safeview360.detection.coverage import build_coverage_map
+from safeview360.detection.coverage_config import load_coverage_config
 from safeview360.detection.detector import Detector, detect_frame_set
 from safeview360.detection.detector_config import load_detector_config
 from safeview360.detection.ground_position import GroundPositioner, load_max_ground_distance_m
@@ -70,6 +74,7 @@ TILE_ORDER = (CameraId.FRONT, CameraId.BACK, CameraId.LEFT, CameraId.RIGHT)  # t
 # ImportError = the [detection] extra (Ultralytics) is not installed.
 SETUP_ERRORS = (OSError, ValueError, KeyError, IndexError, ImportError)
 VIDEO_CODEC = "mp4v"  # FourCC that OpenCV can write without extra libraries
+DEFAULT_COVERAGE_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "coverage.json"
 
 
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
@@ -87,6 +92,12 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--detection-config", default=str(DEFAULT_DETECTION_CONFIG), help="detector config (JSON)"
     )
     parser.add_argument("--alarm-config", default=str(DEFAULT_ALARM_CONFIG), help="alarm config")
+    parser.add_argument(
+        "--coverage-config", default=str(DEFAULT_COVERAGE_CONFIG), help="coverage config (D5)"
+    )
+    parser.add_argument(
+        "--show-blind", action="store_true", help="tint the blind region magenta (D5)"
+    )
     parser.add_argument("--start", type=int, default=650, help="first frame index")
     parser.add_argument("--end", type=int, default=800, help="last frame index (included)")
     parser.add_argument("--step", type=int, default=3, help="run the detector on every Nth frame")
@@ -170,9 +181,14 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
         check_frame_range(args, len(source))
         canvas = load_canvas(args.canvas)
         layout = demo_layout(canvas.size, source.frame_size, args.view_height)
+        coverage_config = load_coverage_config(args.coverage_config)
         positioner = GroundPositioner(
-            calibration, profile, load_max_ground_distance_m(args.detection_config)
+            calibration,
+            profile,
+            load_max_ground_distance_m(args.detection_config),
+            max_fisheye_angle_deg=coverage_config.max_fisheye_angle_deg,
         )
+        coverage = build_coverage_map(calibration, profile, coverage_config)
         alarm = AlarmStateMachine(load_alarm_config(args.alarm_config))
         maps = build_ground_warp_maps(calibration, canvas)
         valid = {camera_id: camera_maps.valid for camera_id, camera_maps in maps.items()}
@@ -182,6 +198,7 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
         )
         icon = build_car_icon(profile, canvas)
         rings = build_zone_rings(canvas, profile)
+        blind_mask = build_blind_overlay(coverage, canvas) if args.show_blind else None
         if detector is None:
             detector = make_detector(args)
     except SETUP_ERRORS as error:
@@ -227,7 +244,8 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
                 detections = detect_frame_set(detector, frame_set)
                 detect_s += time.perf_counter() - tick
                 detector_runs += 1
-                zones = classify_all(positioner.locate_all(detections), limits)  # no blind (D5)
+                located = positioner.locate_all(detections)
+                zones = classify_all(located, limits, coverage.is_blind)
                 state = alarm.update(all_zone_results(zones), frame_set.timestamp_ns)
                 detector_index = index
                 print(f"{index:>5}  {describe_state(state)}")
@@ -236,7 +254,10 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
                 camera_id: warp_to_canvas(raw, maps[camera_id])
                 for camera_id, raw in frame_set.frames.items()
             }
-            view = draw_zone_rings(draw_car_icon(stitch(warped, weights), icon), rings)
+            view = stitch(warped, weights)
+            if blind_mask is not None:
+                view = draw_blind_overlay(view, blind_mask)
+            view = draw_zone_rings(draw_car_icon(view, icon), rings)
             view = draw_scale_bar(
                 draw_zone_detections(view, canvas, all_zone_results(zones)), canvas
             )

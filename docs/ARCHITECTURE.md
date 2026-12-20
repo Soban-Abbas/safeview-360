@@ -88,7 +88,8 @@ safeview-360/
   y = row (down), always inside the frame; `camera` and `ground_xy_m` are None until `detect_frame_set` and D2 fill them.
 - `detection.detector.Detector`: `detect(frame) -> list[Detection]`, `detect_batch(frames)`;
   `detect_frame_set(detector, frame_set)` gives `dict[CameraId, list[Detection]]`.
-- `detection.ground_position.GroundPositioner(calibration, profile, max_ground_distance_m)`:
+- `detection.ground_position.GroundPositioner(calibration, profile, max_ground_distance_m,
+  max_fisheye_angle_deg=None)` (the angle refuses the dark fisheye ring, D5):
   `locate(detection) -> GroundDetection`, `locate_all(dict[CameraId, list[Detection]])`.
   `GroundDetection`: `detection` (with `ground_xy_m` filled or None), `distance_m` (to the car
   rectangle, or None), `cut_at_bottom`, `no_position_reason` (None or text).
@@ -98,6 +99,9 @@ safeview-360/
   GREEN (UNKNOWN and FAULT unranked).
   `classify(ground_detection, limits, blind_region=None)`, `classify_all(...)` takes the output of
   `locate_all`; `blind_region` = a function (x, y) meters -> bool, from D5.
+- `detection.coverage.build_coverage_map(calibration, profile, coverage_config) -> CoverageMap`
+  (once per calibration); `CoverageMap.is_blind((x, y)) -> bool` is the D3 `blind_region`;
+  `blind_mask(X, Y)` and `camera_count_at(X, Y)` for arrays.
 
 ## Technology
 Python, OpenCV (fisheye calibration, projection), NumPy, Ultralytics YOLOv8 (small pretrained model),

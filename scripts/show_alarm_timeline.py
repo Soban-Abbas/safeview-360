@@ -1,7 +1,8 @@
 """Run D1 + D2 + D3 + D4 over a stretch of real frames and print a timeline of the alarm state.
 
 For every `--step`-th frame from `--start` to `--end`: detect on the 4 RAW frames (D1), put each
-box on the ground (D2), decide its zone (D3), and feed the zones with the FRAME timestamp to the
+box on the ground (D2, with the lens circle of `--coverage-config`), decide its zone (D3, with
+the D5 blind region), like the demo, and feed the zones with the FRAME timestamp to the
 alarm state machine (D4, settings in configs/alarm.json). One line per frame: frame index,
 time since the first frame (from the timestamps, not the computer clock), the level, the reason
 and the zone counts. When the level changes, the bird's-eye image with zone lines, coloured
@@ -32,6 +33,7 @@ import numpy as np
 from show_birdseye_car import DEFAULT_VEHICLE
 from show_birdseye_stitch import DEFAULT_CANVAS, DEFAULT_SEAMS
 from show_detections import DEFAULT_DETECTION_CONFIG
+from show_ground_detections import DEFAULT_COVERAGE_CONFIG, make_positioner
 from show_ground_points import is_inside_repo, load_calibration, save_image
 
 from safeview360.birdseye.blend import build_stitch_weights, stitch
@@ -48,7 +50,8 @@ from safeview360.detection.alarm import AlarmState, AlarmStateMachine, all_zone_
 from safeview360.detection.alarm_config import load_alarm_config
 from safeview360.detection.detector import Detector, detect_frame_set
 from safeview360.detection.detector_config import load_detector_config
-from safeview360.detection.ground_position import GroundPositioner, load_max_ground_distance_m
+from safeview360.detection.coverage import build_coverage_map
+from safeview360.detection.coverage_config import load_coverage_config
 from safeview360.detection.yolo_detector import YoloDetector
 from safeview360.detection.zones import ZoneResult, classify_all
 from safeview360.io.image_sequence import ImageSequenceSource
@@ -82,6 +85,9 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--detection-config", default=str(DEFAULT_DETECTION_CONFIG), help="detector config (JSON)"
     )
     parser.add_argument("--alarm-config", default=str(DEFAULT_ALARM_CONFIG), help="alarm config")
+    parser.add_argument(
+        "--coverage-config", default=str(DEFAULT_COVERAGE_CONFIG), help="coverage config (D5)"
+    )
     parser.add_argument("--start", type=int, default=650, help="first frame index")
     parser.add_argument("--end", type=int, default=800, help="last frame index (included)")
     parser.add_argument("--step", type=int, default=3, help="run the detector on every Nth frame")
@@ -128,9 +134,8 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
     calibration = load_calibration(args)
     profile = VehicleProfile.load(args.vehicle)
     limits = profile.zone_distances()
-    positioner = GroundPositioner(
-        calibration, profile, load_max_ground_distance_m(args.detection_config)
-    )
+    positioner = make_positioner(args, calibration, profile)
+    coverage = build_coverage_map(calibration, profile, load_coverage_config(args.coverage_config))
     alarm_config = load_alarm_config(args.alarm_config)
     alarm = AlarmStateMachine(alarm_config)
     print(f"zones: red <= {limits.red_m} m, yellow <= {limits.yellow_m} m (from the car rectangle)")
@@ -162,7 +167,7 @@ def main(argv: Optional[List[str]] = None, detector: Optional[Detector] = None) 
             tick = time.perf_counter()
             detections = detect_frame_set(detector, frame_set)
             detect_s += time.perf_counter() - tick
-            zones = classify_all(positioner.locate_all(detections), limits)  # no blind until D5
+            zones = classify_all(positioner.locate_all(detections), limits, coverage.is_blind)
             results = all_zone_results(zones)
             state = alarm.update(results, frame_set.timestamp_ns)
             frames_done += 1
