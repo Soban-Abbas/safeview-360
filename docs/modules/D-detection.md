@@ -70,8 +70,14 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   the reason "camera ray does not hit the ground in the valid lens area" (the same text as before,
   so the D3 / D4 rules for "no ground hit" apply: cut -> RED, otherwise UNKNOWN). The pixel
   (60, 900) above is at 107 degrees and is now refused. `None` (the default) keeps the old
-  behaviour; `scripts/run_demo.py` passes the config value. The 9 data1 boxes of frames 700 and
-  790 keep their positions (largest contact angle 87.6 degrees). Pinhole cameras are not changed.
+  behaviour; `scripts/run_demo.py` and the check scripts `show_ground_detections.py`,
+  `show_zones.py` and `show_alarm_timeline.py` pass the config value (`--coverage-config`), so
+  every tool places boxes the same way. The 9 data1 boxes of frames 700 and 790 keep their
+  positions (largest contact angle 87.6 degrees). Pinhole cameras are not changed.
+  On frames 650 to 800 (step 3) one box changed: frame 665, left camera, a weak "car 0.36" at the
+  image's left edge (box x 0 to 26 px), 95.6 degrees off-axis. Before, it was placed at
+  X +1.18, Y -8.44 m (on the RIGHT side behind the car, which the left camera cannot see:
+  a wrong point, GREEN at 6.0 m); now it is UNKNOWN. No alarm level changed.
 - A point on or inside the car rectangle gives distance 0.0 (for example when part of our own car
   is detected, or with a cut box).
 - The box must be in pixels of the full raw frame (the calibration's image size). If a dev mode
@@ -149,10 +155,8 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   though it is probably not that close.
 - The blind region (D5) is empty on data1 with the agreed settings (see D5 limits).
 - Dark fisheye ring (D2 limit): between the visible lens circle and B4's lens limit there is a
-  thin dark ring where B4 still gives a number, and it can be wrong. Fixed in D5 when the
-  `GroundPositioner` gets `max_fisheye_angle_deg` (the demo does; the older check scripts
-  `show_ground_detections.py`, `show_zones.py`, `show_alarm_timeline.py` do not, so they keep
-  their documented results).
+  thin dark ring where B4 still gives a number, and it can be wrong. Fixed in D5: the demo and
+  the check scripts give the `GroundPositioner` `max_fisheye_angle_deg` (see D2 above).
 - A box without a ground hit that is NOT cut stays UNKNOWN and never starts an alarm, even if
   it is near (for example its bottom-centre in the outer corner of a fisheye image but the box
   not reaching the image bottom).
@@ -234,7 +238,8 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   `max_fisheye_angle_deg` (0 to 180, also used by D2), `image_border_margin_px` (>= 0),
   `region_distance_m` (0 to 20), `cell_size_m` (0 to `region_distance_m`).
 - Demo: `scripts/run_demo.py` always uses the blind region for the zones; `--show-blind` also
-  tints it magenta on the bird's-eye view.
+  tints it magenta on the bird's-eye view. `scripts/show_zones.py` and
+  `scripts/show_alarm_timeline.py` use the blind region too (`--coverage-config`).
 - Check: `scripts/show_coverage.py` tints the bird's-eye by camera count (red 0, yellow 1,
   green 2+) and the blind region magenta, and prints the areas (images outside the repo).
 
@@ -324,6 +329,10 @@ ground in meters, decide the zone (green/yellow/red/blind spot) and sound an ala
   is refused (cut stays cut), inside the circle and pinhole unchanged.
   Check: `scripts/show_coverage.py` on data1 frame 700: blind 0.00 m2 within 2 m, sides seen
   by one camera, front and back by two or more.
+  Re-run of the D2, D3 and D4 check scripts with the lens circle and the blind region: frames
+  700 and 790 give the same 9 positions and zones as above; the D4 timelines (frames 650 to 800,
+  default and test zones; frames 545 to 556) give the same levels on the same frames. Only
+  frame 665 changed: one wrong far point became UNKNOWN (see D2 above).
 - Next task: D6 (evaluation script, needs the Blender ground truth from module G)
 - Notes / blockers: none. Left for later: move
   `CUT_AT_BOTTOM_TOLERANCE_PX` (1 pixel) to `configs/detection.json` only if D6 shows it matters.
